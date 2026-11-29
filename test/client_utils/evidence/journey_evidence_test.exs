@@ -152,12 +152,42 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert [%{"ruleId" => "report-stale"}] = results(out)
   end
 
+  test "an enforced criterion needs a passed test tagged with it; an unsigned line fails the run",
+       %{dir: dir} do
+    list = ".code_my_spec/stories/ENFORCED"
+
+    tagged =
+      String.replace(
+        @walk,
+        ~s(@tag stage: "starts"),
+        ~s(@tag stage: "starts"\n  @tag criterion: "made1234")
+      )
+
+    write!(dir, "test/journeys/walk_test.exs", tagged)
+    assert {_, 0} = walk(dir)
+
+    write!(dir, list, signed(["made1234"], "criterion"))
+    assert {out, 0} = coverage(dir)
+    assert results(out) == []
+
+    write!(dir, list, signed(["made1234", "none5678"], "criterion"))
+    assert {out, 1} = coverage(dir)
+    assert [%{"ruleId" => "criterion-not-passed", "message" => %{"text" => text}}] = results(out)
+    assert text =~ "none5678"
+
+    # A journey's signature is not a criterion's.
+    write!(dir, list, signed(["made1234"]))
+    assert {out, status} = coverage(dir)
+    assert status != 0
+    assert out =~ "no CodeMySpec server signed"
+  end
+
   # A list as the server writes it, each line signed with the key the tests trust.
-  defp signed(slugs) do
+  defp signed(slugs, kind \\ "journey") do
     {_public, private} = :crypto.generate_key(:eddsa, :ed25519, :binary.copy(<<7>>, 32))
 
     Enum.map_join(Enum.sort(slugs), fn slug ->
-      message = ClientUtils.EnforcedJourneys.message(slug)
+      message = ClientUtils.EnforcedJourneys.message(slug, kind)
       "#{slug} #{Base.encode64(:crypto.sign(:eddsa, :none, message, [private, :ed25519]))}\n"
     end)
   end

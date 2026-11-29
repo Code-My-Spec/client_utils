@@ -10,8 +10,10 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
   and `stage:<id>` (skipped is not passed; a journey no test names is planned and
   left alone, unless it is enforced, see `ClientUtils.EnforcedJourneys`), one
   per enforced journey whose file is gone, and one when the report was made
-  at another tree than the working tree's. Exits 1 when there is any, and fails
-  when no report holds a journey test. Needs `yaml_elixir`.
+  at another tree than the working tree's. Also one per enforced criterion
+  (`ClientUtils.EnforcedJourneys.criteria/1`) with no passed test tagged
+  `criterion:<scenario id>` in any report made at the working tree. Exits 1 when
+  there is any, and fails when no report holds a journey test. Needs `yaml_elixir`.
   """
   @shortdoc "Fails unless every journey stage passed in the last journeys run"
 
@@ -71,6 +73,7 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
 
     stale(ctrf) ++
       gone ++
+      unproven() ++
       for path <- Enum.sort(Path.wildcard(".code_my_spec/journeys/*.yml")),
           slug = Path.basename(path, ".yml"),
           "journey:#{slug}" in walked or slug in enforced,
@@ -89,6 +92,32 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
           "locations" => [%{"physicalLocation" => %{"artifactLocation" => %{"uri" => path}}}]
         }
       end
+  end
+
+  # The suite and its --failed re-run each leave a report, so a criterion passed
+  # in any report made at this tree is passed.
+  defp unproven do
+    tree = CTRFFormatter.tested_tree()
+
+    passed =
+      for path <- Path.wildcard(".code_my_spec/evidence/*.ctrf.json"),
+          results = JSON.decode!(File.read!(path))["results"],
+          results["environment"]["extra"]["codemyspec.tree"] in [nil, tree],
+          %{"status" => "passed"} = t <- results["tests"],
+          "criterion:" <> id <- t["tags"] || [],
+          into: MapSet.new(),
+          do: id
+
+    for id <- Enum.sort(ClientUtils.EnforcedJourneys.criteria()), id not in passed do
+      %{
+        "ruleId" => "criterion-not-passed",
+        "level" => "error",
+        "message" => %{
+          "text" =>
+            "enforced criterion #{id} has no passed test tagged `@tag criterion: \"#{id}\"`"
+        }
+      }
+    end
   end
 
   # A report with no tree (no commit yet) cannot be stale.

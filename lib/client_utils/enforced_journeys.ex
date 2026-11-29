@@ -9,6 +9,10 @@ defmodule ClientUtils.EnforcedJourneys do
 
   Each line is signed by itself, so a merge keeps both sides' lines. A line no
   trusted key signed is an error, never skipped.
+
+  A story's criteria are enforced the same way: `.code_my_spec/stories/ENFORCED`
+  holds `<scenario id> <signature>` lines, signed when the story is handed in
+  (`criteria/1`).
   """
 
   # The servers whose lists count, by public key.
@@ -32,24 +36,33 @@ defmodule ClientUtils.EnforcedJourneys do
   @spec slugs(String.t()) :: MapSet.t(String.t())
   def slugs(journeys \\ ".code_my_spec/journeys") do
     case File.read(Path.join(journeys, "ENFORCED")) do
-      {:ok, file} -> MapSet.new(verified!(file))
+      {:ok, file} -> MapSet.new(verified!(file, "journey", "journeys"))
       {:error, :enoent} -> MapSet.new()
     end
   end
 
-  defp verified!(file) do
+  @doc "The scenario ids the signed list in `stories` (the stories' folder) names; none when it has no list."
+  @spec criteria(String.t()) :: MapSet.t(String.t())
+  def criteria(stories \\ ".code_my_spec/stories") do
+    case File.read(Path.join(stories, "ENFORCED")) do
+      {:ok, file} -> MapSet.new(verified!(file, "criterion", "criteria"))
+      {:error, :enoent} -> MapSet.new()
+    end
+  end
+
+  defp verified!(file, kind, plural) do
     for line <- String.split(file, "\n", trim: true) do
       with [slug, signature] <- String.split(line),
            {:ok, signature} <- Base.decode64(signature),
            true <-
              Enum.any?(
                @trusted,
-               &:crypto.verify(:eddsa, :none, message(slug), signature, [&1, :ed25519])
+               &:crypto.verify(:eddsa, :none, message(slug, kind), signature, [&1, :ed25519])
              ) do
         slug
       else
         _not_signed ->
-          raise "ENFORCED, the list of enforced journeys, has a line no CodeMySpec server signed: " <>
+          raise "ENFORCED, the list of enforced #{plural}, has a line no CodeMySpec server signed: " <>
                   inspect(line) <>
                   ". Only the server writes its lines. In a merge keep every line " <>
                   "of both sides; otherwise restore the file from main."
@@ -58,5 +71,5 @@ defmodule ClientUtils.EnforcedJourneys do
   end
 
   @doc false
-  def message(slug), do: "journey enforced\n" <> slug
+  def message(id, kind \\ "journey"), do: "#{kind} enforced\n" <> id
 end
