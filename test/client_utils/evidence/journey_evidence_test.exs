@@ -102,15 +102,15 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert Enum.any?(results(out), &(&1["ruleId"] == "enforced-journey-gone"))
   end
 
-  test "a list the server did not sign stops the checks: a slug taken off keeps the old signature",
+  test "a line the server did not sign stops the checks: one slug under another's signature",
        %{dir: dir} do
-    [_ghost, _walk, signature] = String.split(signed(["ghost", "walk"]), "\n", trim: true)
-    write!(dir, ".code_my_spec/journeys/ENFORCED", "walk\n#{signature}\n")
+    [_ghost, signature] = String.split(signed(["ghost"]))
+    write!(dir, ".code_my_spec/journeys/ENFORCED", signed(["ghost"]) <> "walk #{signature}\n")
 
     assert {_, 0} = walk(dir)
     assert {out, status} = coverage(dir)
     assert status != 0
-    assert out =~ "is not signed by a CodeMySpec server"
+    assert out =~ "has a line no CodeMySpec server signed"
   end
 
   test "a stage's story that no story file has is flagged", %{dir: dir} do
@@ -152,16 +152,14 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert [%{"ruleId" => "report-stale"}] = results(out)
   end
 
-  # A list as the server writes it, signed with the key the tests trust.
+  # A list as the server writes it, each line signed with the key the tests trust.
   defp signed(slugs) do
-    {public, private} = :crypto.generate_key(:eddsa, :ed25519, :binary.copy(<<7>>, 32))
-    message = ClientUtils.EnforcedJourneys.message(slugs)
-    signature = :crypto.sign(:eddsa, :none, message, [private, :ed25519])
+    {_public, private} = :crypto.generate_key(:eddsa, :ed25519, :binary.copy(<<7>>, 32))
 
-    Enum.join(
-      Enum.sort(slugs) ++ ["signed #{Base.encode64(public)} #{Base.encode64(signature)}"],
-      "\n"
-    ) <> "\n"
+    Enum.map_join(Enum.sort(slugs), fn slug ->
+      message = ClientUtils.EnforcedJourneys.message(slug)
+      "#{slug} #{Base.encode64(:crypto.sign(:eddsa, :none, message, [private, :ed25519]))}\n"
+    end)
   end
 
   defp write!(dir, path, body) do
