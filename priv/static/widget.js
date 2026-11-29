@@ -931,7 +931,10 @@ var widget_default = {
         const blob = await toBlob2(document.body, { cacheBust: true, pixelRatio: 1 });
         if (!blob) return this.pushEvent("screenshot_failed", {});
         this.pendingBlob = blob;
-        this.pushEvent("request_screenshot_upload", { content_type: blob.type || "image/png" });
+        this.pushEvent("request_screenshot_upload", {
+          content_type: blob.type || "image/png",
+          size: blob.size
+        });
       } catch (err) {
         console.error("Screenshot capture failed:", err);
         this.pushEvent("screenshot_failed", {});
@@ -944,7 +947,8 @@ var widget_default = {
       this.pendingFile = file;
       this.pushEvent("request_chat_upload", {
         content_type: file.type || "application/octet-stream",
-        filename: file.name
+        filename: file.name,
+        size: file.size
       });
       inp.value = "";
     });

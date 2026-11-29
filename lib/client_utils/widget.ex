@@ -171,13 +171,16 @@ defmodule ClientUtils.Widget do
 
   def load_older(user_id, before), do: cast(user_id, {:load_older, before})
 
-  @doc "Ask CodeMySpec for a presigned S3 URL to upload a screenshot to."
-  def request_screenshot_upload(user_id, content_type),
-    do: cast(user_id, {:request_screenshot_upload, content_type})
+  @doc """
+  Ask CodeMySpec for a presigned S3 URL to upload a screenshot to. A `size` in
+  bytes is signed into the URL, so S3 takes no larger body.
+  """
+  def request_screenshot_upload(user_id, content_type, size \\ nil),
+    do: cast(user_id, {:request_screenshot_upload, content_type, size})
 
-  @doc "Ask CodeMySpec for a presigned S3 URL to upload a chat attachment to."
-  def request_chat_upload(user_id, content_type, filename),
-    do: cast(user_id, {:request_chat_upload, content_type, filename})
+  @doc "Ask CodeMySpec for a presigned S3 URL to upload a chat attachment to; `size` as above."
+  def request_chat_upload(user_id, content_type, filename, size \\ nil),
+    do: cast(user_id, {:request_chat_upload, content_type, filename, size})
 
   @doc "Report a problem (title/description/severity) — filed as a CodeMySpec issue."
   def submit_feedback(user_id, payload), do: cast(user_id, {:submit_feedback, payload})

@@ -124,8 +124,12 @@ defmodule ClientUtils.SupportWidgetLive do
   end
 
   # A file was picked in the chat composer — get a presigned URL to upload it to.
-  def handle_event("request_chat_upload", %{"content_type" => ct, "filename" => filename}, socket) do
-    Widget.request_chat_upload(socket.assigns.identity.id, ct, filename)
+  def handle_event(
+        "request_chat_upload",
+        %{"content_type" => ct, "filename" => filename} = params,
+        socket
+      ) do
+    Widget.request_chat_upload(socket.assigns.identity.id, ct, filename, params["size"])
 
     {:noreply,
      assign(socket, :chat_pending_meta, %{"filename" => filename, "content_type" => ct})}
@@ -178,8 +182,12 @@ defmodule ClientUtils.SupportWidgetLive do
   end
 
   # The browser captured a screenshot and wants a presigned URL to upload it to.
-  def handle_event("request_screenshot_upload", %{"content_type" => content_type}, socket) do
-    Widget.request_screenshot_upload(socket.assigns.identity.id, content_type)
+  def handle_event(
+        "request_screenshot_upload",
+        %{"content_type" => content_type} = params,
+        socket
+      ) do
+    Widget.request_screenshot_upload(socket.assigns.identity.id, content_type, params["size"])
 
     {:noreply, assign(socket, :pending_content_type, content_type)}
   end

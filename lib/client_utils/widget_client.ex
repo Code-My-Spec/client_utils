@@ -168,18 +168,20 @@ defmodule ClientUtils.WidgetClient do
     {:noreply, socket}
   end
 
-  def handle_cast({:request_screenshot_upload, content_type}, socket) do
+  def handle_cast({:request_screenshot_upload, content_type, size}, socket) do
     push(socket, socket.assigns.topic, "request_screenshot_upload", %{
-      "content_type" => content_type
+      "content_type" => content_type,
+      "size" => size
     })
 
     {:noreply, socket}
   end
 
-  def handle_cast({:request_chat_upload, content_type, filename}, socket) do
+  def handle_cast({:request_chat_upload, content_type, filename, size}, socket) do
     push(socket, socket.assigns.topic, "request_chat_upload", %{
       "content_type" => content_type,
-      "filename" => filename
+      "filename" => filename,
+      "size" => size
     })
 
     {:noreply, socket}

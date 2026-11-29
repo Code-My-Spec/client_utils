@@ -15,7 +15,10 @@ export default {
         if (!blob) return this.pushEvent("screenshot_failed", {})
         // Hold the bytes locally; ask the server for a presigned URL.
         this.pendingBlob = blob
-        this.pushEvent("request_screenshot_upload", { content_type: blob.type || "image/png" })
+        this.pushEvent("request_screenshot_upload", {
+          content_type: blob.type || "image/png",
+          size: blob.size,
+        })
       } catch (err) {
         console.error("Screenshot capture failed:", err)
         this.pushEvent("screenshot_failed", {})
@@ -31,6 +34,7 @@ export default {
       this.pushEvent("request_chat_upload", {
         content_type: file.type || "application/octet-stream",
         filename: file.name,
+        size: file.size,
       })
       inp.value = ""
     })
