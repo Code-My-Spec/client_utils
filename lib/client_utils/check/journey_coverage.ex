@@ -31,8 +31,7 @@ if Code.ensure_loaded?(Credo.Check) do
             @tag stage: "signs-in"
             test "the newcomer registers and lands signed in", ctx do
 
-        A journey with no test file is recorded but not built yet, and is left
-        alone. Flagged: a stage with no test before the
+        Flagged: a journey with no test file, a stage with no test before the
         last one under test (the ones after it are not built yet), a tag naming
         no stage of the journey, a stage out of order, a journey file that
         names no journey, and a stage's `stories:` id that no
@@ -54,10 +53,16 @@ if Code.ensure_loaded?(Credo.Check) do
 
       walk_issues = Enum.flat_map(walks, &walk_issues(&1, journeys, glob, params))
 
+      # Only a run over the tests can say a journey has none.
+      missing =
+        if Enum.any?(source_files, &(&1.filename =~ ~r{(^|/)test/})),
+          do: untested(journeys, walks, params),
+          else: []
+
       stories = Params.get(params, :stories, __MODULE__)
       unknown = unknown_stories(journeys, Path.wildcard(stories), params)
 
-      append_issues_and_timings(walk_issues ++ unknown, exec)
+      append_issues_and_timings(walk_issues ++ missing ++ unknown, exec)
       :ok
     end
 
@@ -113,6 +118,15 @@ if Code.ensure_loaded?(Credo.Check) do
         end)
 
       Enum.reverse(issues)
+    end
+
+    defp untested(journeys, walks, params) do
+      tested = MapSet.new(walks, &elem(tags_of(&1), 0))
+
+      for {slug, %{path: path}} <- Enum.sort(journeys), slug not in tested do
+        source = path |> File.read!() |> SourceFile.parse(path)
+        issue(IssueMeta.for(source, params), "journey #{slug} has no test in test/journeys/", 1)
+      end
     end
 
     defp unknown_stories(_journeys, [], _params), do: []

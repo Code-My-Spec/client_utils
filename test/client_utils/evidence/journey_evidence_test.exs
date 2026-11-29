@@ -52,23 +52,34 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
 
     yml = ".code_my_spec/journeys/walk.yml"
     write!(dir, yml, "stages:\n  - id: starts\n  - id: ends\n  - id: not-built-yet\n")
-    assert texts.() == []
+    assert texts.() == ["journey ghost has no test in test/journeys/"]
 
     write!(dir, yml, "stages:\n  - id: skipped\n  - id: starts\n  - id: ends\n")
     assert "stage skipped of walk has no test" in texts.()
   end
 
-  test "a journey with no walk yet is left alone, a walk writes CTRF, and coverage fails the run without it",
+  test "a ghost journey is flagged, a walk writes CTRF, and coverage fails the run without it",
        %{dir: dir} do
     {sarif, _} = credo(dir)
-    assert JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results") == []
+
+    assert [%{"message" => %{"text" => "journey ghost has no test in test/journeys/"}} = ghost] =
+             JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results")
+
+    assert [%{"physicalLocation" => %{"artifactLocation" => %{"uri" => uri}}}] =
+             ghost["locations"]
+
+    assert uri =~ "ghost.yml"
 
     assert {_, 0} = walk(dir)
     assert [ctrf] = Path.wildcard(Path.join(dir, ".code_my_spec/evidence/*.ctrf.json"))
     tags = for t <- JSON.decode!(File.read!(ctrf))["results"]["tests"], do: Enum.sort(t["tags"])
     assert Enum.sort(tags) == [~w(journey:walk stage:ends), ~w(journey:walk stage:starts)]
 
-    # ghost.yml has no walk: recorded, not built, so coverage passes with it there.
+    assert {out, 1} = coverage(dir)
+    assert [%{"ruleId" => "stage-not-passed"} = haunts] = results(out)
+    assert haunts["message"]["text"] =~ "stage haunts of ghost"
+
+    File.rm!(Path.join(dir, ".code_my_spec/journeys/ghost.yml"))
     assert {out, 0} = coverage(dir)
     assert results(out) == []
 
