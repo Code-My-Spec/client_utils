@@ -52,34 +52,23 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
 
     yml = ".code_my_spec/journeys/walk.yml"
     write!(dir, yml, "stages:\n  - id: starts\n  - id: ends\n  - id: not-built-yet\n")
-    assert texts.() == ["journey ghost has no test in test/journeys/"]
+    assert texts.() == []
 
     write!(dir, yml, "stages:\n  - id: skipped\n  - id: starts\n  - id: ends\n")
     assert "stage skipped of walk has no test" in texts.()
   end
 
-  test "a ghost journey is flagged, a walk writes CTRF, and coverage fails the run without it",
+  test "a journey with no walk yet is left alone, a walk writes CTRF, and coverage fails the run without it",
        %{dir: dir} do
     {sarif, _} = credo(dir)
-
-    assert [%{"message" => %{"text" => "journey ghost has no test in test/journeys/"}} = ghost] =
-             JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results")
-
-    assert [%{"physicalLocation" => %{"artifactLocation" => %{"uri" => uri}}}] =
-             ghost["locations"]
-
-    assert uri =~ "ghost.yml"
+    assert JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results") == []
 
     assert {_, 0} = walk(dir)
     assert [ctrf] = Path.wildcard(Path.join(dir, ".code_my_spec/evidence/*.ctrf.json"))
     tags = for t <- JSON.decode!(File.read!(ctrf))["results"]["tests"], do: Enum.sort(t["tags"])
     assert Enum.sort(tags) == [~w(journey:walk stage:ends), ~w(journey:walk stage:starts)]
 
-    assert {out, 1} = coverage(dir)
-    assert [%{"ruleId" => "stage-not-passed"} = haunts] = results(out)
-    assert haunts["message"]["text"] =~ "stage haunts of ghost"
-
-    File.rm!(Path.join(dir, ".code_my_spec/journeys/ghost.yml"))
+    # ghost.yml has no walk: recorded, not built, so coverage passes with it there.
     assert {out, 0} = coverage(dir)
     assert results(out) == []
 
@@ -93,6 +82,28 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert {out, status} = coverage(dir)
     assert status != 0
     assert out =~ "no CTRF report holds a journey test"
+  end
+
+  test "a journey a landing merge named is enforced: no walk is flagged, and neither it nor its file can go",
+       %{dir: dir} do
+    git = fn args ->
+      {_, 0} = System.cmd("git", ~w(-c user.name=t -c user.email=t@t) ++ args, cd: dir)
+    end
+
+    git.(["commit", "-q", "--allow-empty", "-m", "Merge ghost\n\nJourney-Enforced: ghost"])
+
+    {sarif, _} = credo(dir)
+
+    assert [%{"message" => %{"text" => "enforced journey ghost has no test in test/journeys/"}}] =
+             JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results")
+
+    assert {_, 0} = walk(dir)
+    assert {out, 1} = coverage(dir)
+    assert Enum.any?(results(out), &(&1["message"]["text"] =~ "stage haunts of ghost"))
+
+    File.rm!(Path.join(dir, ".code_my_spec/journeys/ghost.yml"))
+    assert {out, 1} = coverage(dir)
+    assert Enum.any?(results(out), &(&1["ruleId"] == "enforced-journey-gone"))
   end
 
   test "a stage's story that no story file has is flagged", %{dir: dir} do

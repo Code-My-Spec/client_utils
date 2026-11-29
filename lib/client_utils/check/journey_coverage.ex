@@ -31,7 +31,10 @@ if Code.ensure_loaded?(Credo.Check) do
             @tag stage: "signs-in"
             test "the newcomer registers and lands signed in", ctx do
 
-        Flagged: a journey with no test file, a stage with no test before the
+        A journey with no test file is planned, and is left alone, unless it is
+        enforced: a landing merge named it in a `Journey-Enforced:` trailer
+        (`ClientUtils.EnforcedJourneys`). Flagged: an enforced journey with no
+        test file, a stage with no test before the
         last one under test (the ones after it are not built yet), a tag naming
         no stage of the journey, a stage out of order, a journey file that
         names no journey, and a stage's `stories:` id that no
@@ -53,14 +56,14 @@ if Code.ensure_loaded?(Credo.Check) do
 
       walk_issues = Enum.flat_map(walks, &walk_issues(&1, journeys, glob, params))
 
+      stories = Params.get(params, :stories, __MODULE__)
+      unknown = unknown_stories(journeys, Path.wildcard(stories), params)
+
       # Only a run over the tests can say a journey has none.
       missing =
         if Enum.any?(source_files, &(&1.filename =~ ~r{(^|/)test/})),
           do: untested(journeys, walks, params),
           else: []
-
-      stories = Params.get(params, :stories, __MODULE__)
-      unknown = unknown_stories(journeys, Path.wildcard(stories), params)
 
       append_issues_and_timings(walk_issues ++ missing ++ unknown, exec)
       :ok
@@ -120,12 +123,23 @@ if Code.ensure_loaded?(Credo.Check) do
       Enum.reverse(issues)
     end
 
+    # A planned journey has no walk yet. One that landed is enforced for good.
+    defp untested(journeys, _walks, _params) when map_size(journeys) == 0, do: []
+
     defp untested(journeys, walks, params) do
       tested = MapSet.new(walks, &elem(tags_of(&1), 0))
+      # Read where the journeys are: credo may be run from another directory.
+      {_slug, %{path: any}} = Enum.at(journeys, 0)
+      enforced = ClientUtils.EnforcedJourneys.slugs(Path.dirname(any))
 
-      for {slug, %{path: path}} <- Enum.sort(journeys), slug not in tested do
+      for {slug, %{path: path}} <- Enum.sort(journeys), slug in enforced, slug not in tested do
         source = path |> File.read!() |> SourceFile.parse(path)
-        issue(IssueMeta.for(source, params), "journey #{slug} has no test in test/journeys/", 1)
+
+        issue(
+          IssueMeta.for(source, params),
+          "enforced journey #{slug} has no test in test/journeys/",
+          1
+        )
       end
     end
 
