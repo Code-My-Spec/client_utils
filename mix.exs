@@ -6,7 +6,7 @@ defmodule ClientUtils.MixProject do
   def project do
     [
       app: :client_utils,
-      version: "0.6.6",
+      version: "0.6.7",
       elixir: "~> 1.18",
       description: "ExUnit formatter with JSON output and distributed test coordination",
       package: package(),
@@ -66,6 +66,10 @@ defmodule ClientUtils.MixProject do
       # compile and run only where the project has them.
       {:credo, "~> 1.7", optional: true, runtime: false},
       {:yaml_elixir, "~> 2.11", optional: true},
+      # For `ClientUtils.JourneyCase` and `ClientUtils.JourneyStage`, which compile
+      # only where the project tests with them.
+      {:phoenix_test, "~> 0.14", optional: true},
+      {:phoenix_test_playwright, "~> 0.19", optional: true, runtime: false},
       {:jsv, "~> 0.27", only: :test},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]
