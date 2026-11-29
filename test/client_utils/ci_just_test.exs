@@ -42,6 +42,21 @@ defmodule ClientUtils.CiJustTest do
            |> Enum.any?(&(&1 =~ ~r/\bexit\b/ and not (&1 =~ "|| exit 1")))
   end
 
+  @tag :tmp_dir
+  test "certify fails on two migrations at one version in a folder", %{tmp_dir: dir} do
+    script = Path.expand("priv/migration_versions.sh")
+    assert index(recipe("certify"), "migration_versions")
+    File.mkdir_p!(Path.join(dir, "priv/repo/migrations"))
+    File.mkdir_p!(Path.join(dir, "priv/other/migrations"))
+    File.touch!(Path.join(dir, "priv/repo/migrations/20260101000000_a.exs"))
+    File.touch!(Path.join(dir, "priv/other/migrations/20260101000000_a.exs"))
+    assert {_, 0} = System.cmd("sh", [script], cd: dir, stderr_to_stdout: true)
+
+    File.touch!(Path.join(dir, "priv/repo/migrations/20260101000000_b.exs"))
+    assert {out, 1} = System.cmd("sh", [script], cd: dir, stderr_to_stdout: true)
+    assert out =~ "priv/repo/migrations has more than one migration at version: 20260101000000"
+  end
+
   test "ci, retry and certify never drive a browser" do
     for name <- ~w(ci retry certify), line <- recipe(name) do
       refute line =~ ~r/CMS_E2E|CMS_JOURNEY_SLIDES_DIR|playwright|npm ci/, "#{name}: #{line}"

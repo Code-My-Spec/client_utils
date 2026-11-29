@@ -23,7 +23,9 @@ exunit := "mix test --formatter ClientUtils.Evidence.Formatter --formatter ExUni
 
 time_limit := quote(source_directory() / "time_limit.sh")
 
-# Format, a warning-free compile and credo. Credo writes its own SARIF to
+migration_versions := quote(source_directory() / "migration_versions.sh")
+
+# No two migrations at one version, format, a warning-free compile and credo. Credo writes its own SARIF to
 # stdout, which `stamp` keeps (complete stdout in .code_my_spec/evidence/credo.out),
 # and exits non-zero on any finding.
 #
@@ -33,6 +35,7 @@ certify *_loop_dir:
     set -euo pipefail
     export EVIDENCE_CORRELATION="${EVIDENCE_CORRELATION:-$(uuidgen | tr 'A-Z' 'a-z')}"
     credo=".code_my_spec/evidence/credo.out"
+    {{evidence}} run migration-versions -- sh {{migration_versions}}
     MIX_ENV=test {{evidence}} run format -- mix format --check-formatted
     MIX_ENV=test {{evidence}} run compiler -- mix compile --warnings-as-errors
     MIX_ENV=test {{evidence}} stamp credo "$credo" -- mix credo --strict --format sarif
