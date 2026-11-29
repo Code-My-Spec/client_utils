@@ -84,13 +84,9 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert out =~ "no CTRF report holds a journey test"
   end
 
-  test "a journey a landing merge named is enforced: no walk is flagged, and neither it nor its file can go",
+  test "a journey on the server's signed list is enforced: no walk is flagged, and neither it nor its file can go",
        %{dir: dir} do
-    git = fn args ->
-      {_, 0} = System.cmd("git", ~w(-c user.name=t -c user.email=t@t) ++ args, cd: dir)
-    end
-
-    git.(["commit", "-q", "--allow-empty", "-m", "Merge ghost\n\nJourney-Enforced: ghost"])
+    write!(dir, ".code_my_spec/journeys/ENFORCED", signed(["ghost"]))
 
     {sarif, _} = credo(dir)
 
@@ -104,6 +100,17 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     File.rm!(Path.join(dir, ".code_my_spec/journeys/ghost.yml"))
     assert {out, 1} = coverage(dir)
     assert Enum.any?(results(out), &(&1["ruleId"] == "enforced-journey-gone"))
+  end
+
+  test "a list the server did not sign stops the checks: a slug taken off keeps the old signature",
+       %{dir: dir} do
+    [_ghost, _walk, signature] = String.split(signed(["ghost", "walk"]), "\n", trim: true)
+    write!(dir, ".code_my_spec/journeys/ENFORCED", "walk\n#{signature}\n")
+
+    assert {_, 0} = walk(dir)
+    assert {out, status} = coverage(dir)
+    assert status != 0
+    assert out =~ "is not signed by a CodeMySpec server"
   end
 
   test "a stage's story that no story file has is flagged", %{dir: dir} do
@@ -143,6 +150,18 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     write!(dir, "lib/changed.ex", "")
     assert {out, 1} = coverage(dir)
     assert [%{"ruleId" => "report-stale"}] = results(out)
+  end
+
+  # A list as the server writes it, signed with the key the tests trust.
+  defp signed(slugs) do
+    {public, private} = :crypto.generate_key(:eddsa, :ed25519, :binary.copy(<<7>>, 32))
+    message = ClientUtils.EnforcedJourneys.message(slugs)
+    signature = :crypto.sign(:eddsa, :none, message, [private, :ed25519])
+
+    Enum.join(
+      Enum.sort(slugs) ++ ["signed #{Base.encode64(public)} #{Base.encode64(signature)}"],
+      "\n"
+    ) <> "\n"
   end
 
   defp write!(dir, path, body) do

@@ -32,7 +32,7 @@ if Code.ensure_loaded?(Credo.Check) do
             test "the newcomer registers and lands signed in", ctx do
 
         A journey with no test file is planned, and is left alone, unless it is
-        enforced: a landing merge named it in a `Journey-Enforced:` trailer
+        enforced: the server's signed list names it
         (`ClientUtils.EnforcedJourneys`). Flagged: an enforced journey with no
         test file, a stage with no test before the
         last one under test (the ones after it are not built yet), a tag naming
@@ -128,7 +128,7 @@ if Code.ensure_loaded?(Credo.Check) do
 
     defp untested(journeys, walks, params) do
       tested = MapSet.new(walks, &elem(tags_of(&1), 0))
-      # Read where the journeys are: credo may be run from another directory.
+      # The list is beside the journeys.
       {_slug, %{path: any}} = Enum.at(journeys, 0)
       enforced = ClientUtils.EnforcedJourneys.slugs(Path.dirname(any))
 
