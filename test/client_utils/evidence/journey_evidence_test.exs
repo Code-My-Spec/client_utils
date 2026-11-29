@@ -42,6 +42,22 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     %{dir: dir}
   end
 
+  test "a stage after the last one under test is not flagged; a gap before it is", %{dir: dir} do
+    texts = fn ->
+      {sarif, _} = credo(dir)
+
+      for r <- JSON.decode!(sarif)["runs"] |> hd() |> Map.fetch!("results"),
+          do: r["message"]["text"]
+    end
+
+    yml = ".code_my_spec/journeys/walk.yml"
+    write!(dir, yml, "stages:\n  - id: starts\n  - id: ends\n  - id: not-built-yet\n")
+    assert texts.() == ["journey ghost has no test in test/journeys/"]
+
+    write!(dir, yml, "stages:\n  - id: skipped\n  - id: starts\n  - id: ends\n")
+    assert "stage skipped of walk has no test" in texts.()
+  end
+
   test "a ghost journey is flagged, a walk writes CTRF, and coverage fails the run without it",
        %{dir: dir} do
     {sarif, _} = credo(dir)

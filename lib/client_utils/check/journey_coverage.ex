@@ -31,7 +31,8 @@ if Code.ensure_loaded?(Credo.Check) do
             @tag stage: "signs-in"
             test "the newcomer registers and lands signed in", ctx do
 
-        Flagged: a journey with no test file, a stage with no test, a tag naming
+        Flagged: a journey with no test file, a stage with no test before the
+        last one under test (the ones after it are not built yet), a tag naming
         no stage of the journey, a stage out of order, a journey file that
         names no journey, and a stage's `stories:` id that no
         `.code_my_spec/stories/*.yml` has. A stage no walk can test is removed from the YAML.
@@ -84,9 +85,17 @@ if Code.ensure_loaded?(Credo.Check) do
           [issue(meta, "names no journey in #{glob} (`@moduletag journey:`)", line || 1)]
 
         %{ids: ids} ->
+          tested = Enum.map(tags, &elem(&1, 0))
+
+          # A journey is built a stage at a time, so the stages after the last
+          # one under test are not flagged here: the coverage step after the run
+          # fails any stage without a passed test. A gap before it is flagged.
+          last = Enum.max([0 | for({id, i} <- Enum.with_index(ids), id in tested, do: i)])
+
           stage_issues(meta, ids, tags) ++
-            for id <- ids,
-                id not in Enum.map(tags, &elem(&1, 0)),
+            for {id, index} <- Enum.with_index(ids),
+                index <= last,
+                id not in tested,
                 do: issue(meta, "stage #{id} of #{slug} has no test", line)
       end
     end
