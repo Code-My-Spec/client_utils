@@ -7,7 +7,8 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
   Reads the project's `.code_my_spec/journeys/*.yml` and the newest CTRF report
   in its `.code_my_spec/evidence/` that holds a journey test, and prints SARIF on
   stdout: one error per stage that has no passed test tagged `journey:<slug>`
-  and `stage:<id>` (skipped is not passed), and one when the report was made
+  and `stage:<id>` (skipped is not passed; a journey no test names is not built
+  yet and is left alone), and one when the report was made
   at another tree than the working tree's. Exits 1 when there is any, and fails
   when no report holds a journey test. Needs `yaml_elixir`.
   """
@@ -50,9 +51,14 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
           into: MapSet.new(),
           do: MapSet.new(t["tags"] || [])
 
+    # A journey no test in the report names is recorded but not built yet: its
+    # file is written before its walk, so it is not held to one here.
+    walked = for t <- tests(ctrf), tag <- t["tags"] || [], into: MapSet.new(), do: tag
+
     stale(ctrf) ++
       for path <- Enum.sort(Path.wildcard(".code_my_spec/journeys/*.yml")),
           slug = Path.basename(path, ".yml"),
+          "journey:#{slug}" in walked,
           {:ok, yaml} = YamlElixir.read_from_file(path),
           stage <- yaml["stages"] || [],
           not Enum.any?(
