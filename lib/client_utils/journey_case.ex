@@ -136,7 +136,20 @@ if Code.ensure_loaded?(PhoenixTest) do
     `CMS_JOURNEY_SLIDES_DIR` set saves the stage's screenshot as the journey's
     next slide.
     """
-    def keep(session, ctx, more \\ %{}) do
+    def keep(session, ctx, more \\ %{})
+
+    # Seen live: a journey whose stages only read a file kept the bare conn, and
+    # every slide of its demo was a white page that a person approved.
+    # shortcut: only the LiveView driver is caught, a browser walk left on a
+    # blank tab is not; compare the screenshot with a blank one when that is seen.
+    def keep(%Plug.Conn{}, ctx, _more) do
+      raise ArgumentError,
+            "stage #{inspect(ctx.stage)} ended without opening a page, so its slide would be " <>
+              "blank. A stage shows what it claims on a page of the app: visit it, assert on " <>
+              "it, and keep that session."
+    end
+
+    def keep(session, ctx, more) do
       name = ctx.test |> Atom.to_string() |> String.replace_prefix("test ", "")
       slides = JourneyStage.slide(Agent.get(ctx.walk, & &1.slides), session, ctx.journey, name)
 
