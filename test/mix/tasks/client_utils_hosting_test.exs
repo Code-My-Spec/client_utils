@@ -1,0 +1,188 @@
+defmodule Mix.Tasks.ClientUtils.HostingTest do
+  @moduledoc """
+  customer-repo-installer: `mix client_utils.hosting.install` into a fresh
+  `mix phx.new` app (Igniter's phx_test_project runs phx_new's generator),
+  and `mix client_utils.hosting.upgrade` over it.
+  """
+  use ExUnit.Case, async: true
+
+  import Igniter.Test
+
+  @callers ~w(provision-environment deploy backup restore)
+           |> Enum.map(&".github/workflows/#{&1}.yml")
+
+  @created @callers ++
+             [
+               "config/deploy.uat.yml",
+               "config/deploy.prod.yml",
+               ".kamal/secrets",
+               ".kamal/secrets-common",
+               "lib/test_web/controllers/health_controller.ex",
+               "rel/overlays/bin/server",
+               "rel/overlays/bin/migrate",
+               "lib/test/release.ex"
+             ]
+
+  @updated ["lib/test_web/router.ex", "config/runtime.exs"]
+
+  defp install(igniter \\ phx_test_project(), argv \\ []),
+    do: Igniter.compose_task(igniter, "client_utils.hosting.install", argv)
+
+  defp changed(igniter) do
+    igniter.rewrite
+    |> Rewrite.sources()
+    |> Enum.filter(&Igniter.changed?/1)
+    |> Enum.map(& &1.path)
+    |> Enum.sort()
+  end
+
+  defp content(igniter, path),
+    do: igniter.rewrite |> Rewrite.source!(path) |> Rewrite.Source.get(:content)
+
+  test "customer-repo-installer: criterion 1 installing into a fresh phx.new app writes exactly the listed files" do
+    igniter = install()
+
+    assert changed(igniter) == Enum.sort(@created ++ @updated)
+    for path <- @created, do: assert_creates(igniter, path)
+
+    for path <- @callers do
+      assert content(igniter, path) =~
+               ~r{uses: Code-My-Spec/code_my_spec/\.github/workflows/[a-z-]+\.yml@workflows-v1$}m
+    end
+
+    assert content(igniter, "config/deploy.uat.yml") =~ "APP_ENV: uat"
+    assert content(igniter, "config/deploy.prod.yml") =~ "path: /health"
+    assert content(igniter, ".kamal/secrets") =~ "bao kv get"
+    # The test project has no deps, so its formatter may add the parens Phoenix's drops.
+    assert content(igniter, "lib/test_web/router.ex") =~
+             ~r{get[( ]"/health", HealthController, :index}
+
+    assert content(igniter, "rel/overlays/bin/server") =~ "CMS_GIVEN_DATABASE_URL"
+    assert content(igniter, "config/runtime.exs") =~ "http://cms-otel-collector:4318"
+
+    assert_has_task(igniter, "client_utils.hosting.chmod", [
+      "rel/overlays/bin/server",
+      "rel/overlays/bin/migrate"
+    ])
+  end
+
+  test "hosted-dev-logs-reach-telemetry-2: criterion 1 the installed dev destination exports to the collector and tags provisioning wrote" do
+    igniter = install(phx_test_project(), ["--environments", "dev,uat"])
+    dev = content(igniter, "config/deploy.dev.yml")
+
+    assert dev =~
+             ~s|OTEL_EXPORTER_OTLP_ENDPOINT: <%= ENV.fetch("OTEL_EXPORTER_OTLP_ENDPOINT") %>|
+
+    assert dev =~ ~s|OTEL_RESOURCE_ATTRIBUTES: <%= ENV.fetch("OTEL_RESOURCE_ATTRIBUTES") %>|
+    refute dev =~ "cms-otel-collector"
+
+    assert content(igniter, "config/deploy.uat.yml") =~
+             "OTEL_EXPORTER_OTLP_ENDPOINT: http://cms-otel-collector:4318"
+  end
+
+  test "customer-repo-installer: criterion 2 a second install run changes nothing" do
+    installed = install() |> apply_igniter!()
+
+    again = install(installed)
+
+    assert_unchanged(again)
+    assert again.tasks == []
+  end
+
+  test "customer-repo-installer: criterion 3 the upgrader moves a caller pin from workflows-v1 to workflows-v2" do
+    installed = install() |> apply_igniter!()
+
+    upgraded =
+      Igniter.compose_task(installed, "client_utils.hosting.upgrade", ["--pin", "workflows-v2"])
+
+    deploy = content(upgraded, ".github/workflows/deploy.yml")
+    assert deploy =~ "deploy.yml@workflows-v2"
+    refute deploy =~ "workflows-v1"
+
+    # Only the callers' pins moved; nothing the app owns was touched.
+    assert changed(upgraded) == Enum.sort(@callers)
+  end
+
+  test "hosted-dev-rails-end-before-dns-2: criterion 4 the installer gives the repo .kamal/secrets-common, which names what a destination deploy resolves" do
+    secrets = content(install(), ".kamal/secrets-common")
+
+    for name <- ~w(KAMAL_REGISTRY_USERNAME KAMAL_REGISTRY_PASSWORD SECRET_KEY_BASE DATABASE_URL) do
+      assert secrets =~ ~r/^#{name}=\$#{name}$/m, ".kamal/secrets-common does not source #{name}"
+    end
+
+    refute secrets =~ "bao"
+  end
+
+  test "hosted-dev-rails-end-before-dns-2: criterion 3 and 5 the dev destination drops the base config's network and declares no postgres accessory" do
+    igniter = install(phx_test_project(), ["--environments", "dev,uat"])
+    dev = content(igniter, "config/deploy.dev.yml")
+
+    # null replaces config/deploy.yml's options in Kamal's merge, network and all.
+    assert dev =~ ~r/^servers:\n  web:\n    hosts:\n.*\n(    #.*\n)*    options: null$/m
+    refute dev =~ "network:"
+    refute dev =~ ~r/^accessories:/m
+    assert content(igniter, "config/deploy.uat.yml") =~ "network: db_net"
+  end
+
+  test "the upgrader rewrites an owned file and leaves the app's own" do
+    installed =
+      install()
+      |> apply_igniter!()
+      |> Igniter.update_file(".kamal/secrets", &Rewrite.Source.update(&1, :content, "X=1\n"))
+      |> Igniter.update_file(
+        "config/deploy.uat.yml",
+        &Rewrite.Source.update(&1, :content, "servers: {}\n")
+      )
+      |> apply_igniter!()
+
+    upgraded = Igniter.compose_task(installed, "client_utils.hosting.upgrade", [])
+
+    assert changed(upgraded) == [".kamal/secrets"]
+    assert content(upgraded, ".kamal/secrets") =~ "bao kv get"
+    assert content(upgraded, "config/deploy.uat.yml") == "servers: {}\n"
+  end
+
+  @tag :tmp_dir
+  test "the callers task writes the four callers at this version's pin, with no igniter involved",
+       %{tmp_dir: dir} do
+    Mix.Tasks.ClientUtils.Hosting.Callers.run([dir])
+
+    assert dir |> File.ls!() |> Enum.sort() ==
+             ~w(backup.yml deploy.yml provision-environment.yml restore.yml)
+
+    for name <- ClientUtils.Hosting.callers() do
+      assert File.read!(Path.join(dir, "#{name}.yml")) =~
+               "uses: Code-My-Spec/code_my_spec/.github/workflows/#{name}.yml@#{ClientUtils.Hosting.pin()}\n"
+    end
+  end
+
+  @tag :tmp_dir
+  test "the chmod task makes the scripts it is given executable and skips a missing one",
+       %{tmp_dir: dir} do
+    script = Path.join(dir, "server")
+    File.write!(script, "#!/bin/sh\n")
+
+    Mix.Tasks.ClientUtils.Hosting.Chmod.run([script, Path.join(dir, "absent")])
+
+    assert Bitwise.band(File.stat!(script).mode, 0o111) == 0o111
+  end
+
+  test "the health controller the installer writes aliases Ecto.Adapters.SQL, as credo --strict asks" do
+    controller = content(install(), "lib/test_web/controllers/health_controller.ex")
+
+    assert controller =~ "alias Ecto.Adapters.SQL\n"
+    assert controller =~ "SQL.query(Test.Repo,"
+  end
+
+  test "a health controller Igniter keeps elsewhere is rewritten where it is, not written again beside it" do
+    elsewhere = "lib/test_web/health_controller.ex"
+
+    installed =
+      phx_test_project()
+      |> Igniter.create_new_file(elsewhere, "defmodule TestWeb.HealthController do\nend\n")
+      |> install()
+
+    assert content(installed, elsewhere) =~ "SQL.query(Test.Repo,"
+    refute "lib/test_web/controllers/health_controller.ex" in changed(installed)
+  end
+end

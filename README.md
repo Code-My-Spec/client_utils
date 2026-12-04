@@ -113,6 +113,32 @@ the `justfile` also imports `priv/ci.just`, import `loop.just` first: the first
 import of a recipe wins, and ci.just's `certify` runs only the static checks
 (ci and retry run `static`, so they are unaffected).
 
+## Hosting
+
+What a Phoenix app needs to run on CodeMySpec hosting: four thin GitHub
+workflow callers (`provision-environment`, `deploy`, `backup`, `restore`)
+pinned to a `workflows-v<N>` tag, `.kamal/secrets` and `.kamal/secrets-common`,
+a Kamal destination per environment, `rel/overlays/bin/server` and `migrate`,
+a release module, a `/health` controller and route, and the OpenTelemetry
+config in `config/runtime.exs`.
+
+    mix client_utils.hosting.install
+
+`--environments dev,uat,prod` chooses the destinations (default `uat,prod`). A
+second run changes nothing. To upgrade:
+
+    mix deps.update client_utils && mix client_utils.hosting.upgrade
+
+That moves the callers' pin and rewrites the files client_utils owns: the
+callers, the two `.kamal` files, the two release scripts and the health
+controller. Everything else is written once and is the app's.
+
+Both tasks are written with [Igniter](https://hex.pm/packages/igniter), an
+optional dependency: the app needs `{:igniter, "~> 0.6", only: [:dev, :test]}`.
+If it was added after client_utils was first compiled, run
+`mix deps.compile client_utils --force` once. An app without igniter compiles
+client_utils as before, and the two tasks say what to add.
+
 ## License
 
 Apache 2.0

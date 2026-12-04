@@ -1,0 +1,42 @@
+#!/bin/sh
+# Written by client_utils; `mix client_utils.hosting.upgrade` rewrites it.
+#
+# Migrate, then start the release with the web endpoint serving (PHX_SERVER),
+# decrypting the environment first wherever the deploy carries an age key: the
+# image holds envs/<env>.enc.env and the container holds one secret,
+# SOPS_AGE_KEY. Where no key is set, the release starts on the environment it
+# was given.
+#
+# DATABASE_URL precedence: a DATABASE_URL the container is given (the box's
+# provisioning writes the app's own role and database there) wins over the one
+# in envs/<env>.enc.env, which is used only when the container has none.
+set -eu
+cd -P -- "$(dirname -- "$0")"
+
+ENV_FILE="../envs/${APP_ENV:-prod}.enc.env"
+
+if [ -n "${SOPS_AGE_KEY:-}" ] && [ -z "${CMS_ENV_DECRYPTED:-}" ]; then
+  if [ ! -f "$ENV_FILE" ]; then
+    echo "server: SOPS_AGE_KEY is set but this image has no $ENV_FILE" >&2
+    exit 1
+  fi
+
+  # Run this script again inside the decrypted environment, remembering the
+  # DATABASE_URL the container was given before the file's can replace it.
+  CMS_GIVEN_DATABASE_URL="${DATABASE_URL:-}"
+  CMS_ENV_DECRYPTED=1
+  export CMS_GIVEN_DATABASE_URL CMS_ENV_DECRYPTED
+  exec sops exec-env "$ENV_FILE" ./server
+fi
+
+if [ -n "${CMS_GIVEN_DATABASE_URL:-}" ]; then
+  DATABASE_URL="$CMS_GIVEN_DATABASE_URL"
+  export DATABASE_URL
+fi
+
+# Migrate first: a box has no release_command, so a first deploy would boot on
+# an empty database. A failed migration stops the start.
+./migrate
+
+# `exec` so the release replaces the shell and hears the stop signal.
+PHX_SERVER=true exec ./<%= @app %> start

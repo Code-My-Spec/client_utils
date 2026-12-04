@@ -6,7 +6,7 @@ defmodule ClientUtils.MixProject do
   def project do
     [
       app: :client_utils,
-      version: "0.6.17",
+      version: "0.7.0",
       elixir: "~> 1.18",
       description: "ExUnit formatter with JSON output and distributed test coordination",
       package: package(),
@@ -70,6 +70,11 @@ defmodule ClientUtils.MixProject do
       # only where the project tests with them.
       {:phoenix_test, "~> 0.14", optional: true},
       {:phoenix_test_playwright, "~> 0.19", optional: true, runtime: false},
+      # For `mix client_utils.hosting.install` and `.upgrade`, which compile only
+      # where the project has it. An app declares it `only: [:dev, :test]`.
+      {:igniter, "~> 0.6", optional: true},
+      # Igniter's `phx_test_project/0` runs its generator for the hosting tests.
+      {:phx_new, "~> 1.7", only: :test},
       {:jsv, "~> 0.27", only: :test},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]

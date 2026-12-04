@@ -1,0 +1,31 @@
+defmodule <%= @web %>.HealthController do
+  @moduledoc """
+  `GET /health`: 200 when the database answers, 503 otherwise. Kamal's proxy
+  and CodeMySpec read it after a deploy.
+
+  Written by client_utils; `mix client_utils.hosting.upgrade` rewrites it.
+  """
+  use <%= @web %>, :controller
+
+  alias Ecto.Adapters.SQL
+
+  def index(conn, _params) do
+    database = database()
+    healthy = database == "ok"
+
+    conn
+    |> put_status(if healthy, do: 200, else: 503)
+    |> json(%{
+      status: if(healthy, do: "ok", else: "unhealthy"),
+      version: to_string(Application.spec(:<%= @app %>, :vsn)),
+      database: database
+    })
+  end
+
+  defp database do
+    case SQL.query(<%= @repo %>, "SELECT 1", []) do
+      {:ok, _} -> "ok"
+      {:error, error} -> Exception.message(error)
+    end
+  end
+end
