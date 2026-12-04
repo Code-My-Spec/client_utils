@@ -25,7 +25,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
                "lib/test/release.ex"
              ]
 
-  @updated ["lib/test_web/router.ex", "config/runtime.exs"]
+  @updated ["lib/test_web/router.ex", "config/runtime.exs", "config/prod.exs"]
 
   defp install(igniter \\ phx_test_project(), argv \\ []),
     do: Igniter.compose_task(igniter, "client_utils.hosting.install", argv)
@@ -54,6 +54,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
     assert content(igniter, "config/deploy.uat.yml") =~ "APP_ENV: uat"
     assert content(igniter, "config/deploy.yml") =~ ~r/^service: test$/m
+    assert content(igniter, "config/deploy.yml") =~ ~s(ENV["GITHUB_REPOSITORY"]&.downcase)
     assert content(igniter, "Dockerfile") =~ "/app/_build/${MIX_ENV}/rel/test ./"
     assert content(igniter, "Dockerfile") =~ ~r/^ARG ELIXIR_VERSION=\d+\.\d+\.\d+$/m
     assert content(igniter, "config/deploy.prod.yml") =~ "path: /health"
@@ -62,6 +63,8 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     assert content(igniter, "lib/test_web/router.ex") =~
              ~r{get[( ]"/health", HealthController, :index}
 
+    # The proxy's http check must not be redirected by force_ssl.
+    assert content(igniter, "config/prod.exs") =~ ~r|^\s+paths: \["/health"\],$|m
     assert content(igniter, "rel/overlays/bin/server") =~ "CMS_GIVEN_DATABASE_URL"
     assert content(igniter, "config/runtime.exs") =~ "http://cms-otel-collector:4318"
 

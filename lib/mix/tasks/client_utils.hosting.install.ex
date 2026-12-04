@@ -21,7 +21,8 @@ if Code.ensure_loaded?(Igniter) do
     - a `Dockerfile` and Kamal's base `config/deploy.yml`, where the app has none
     - a Kamal destination `config/deploy.<env>.yml` for each environment
     - `.kamal/secrets`, reading from OpenBao, and `.kamal/secrets-common`
-    - the `/health` endpoint: its controller and its route
+    - the `/health` endpoint: its controller, its route, and its exclusion from
+      `force_ssl` in `config/prod.exs`
     - the release scripts `rel/overlays/bin/{server,migrate}` and the release module
     - the OTel exporter config in `config/runtime.exs`, pointing at our collector
 
@@ -65,6 +66,7 @@ if Code.ensure_loaded?(Igniter) do
       |> destinations(environments, assigns)
       |> release_file(assigns)
       |> health_route()
+      |> health_past_force_ssl()
       |> otel()
     end
 
@@ -189,6 +191,44 @@ if Code.ensure_loaded?(Igniter) do
 
               get "/health", HealthController, :index
           """)
+      end
+    end
+
+    # kamal-proxy's check is plain http, and force_ssl answers it with a 301,
+    # which the proxy reads as an unhealthy container. phx.new's prod.exs
+    # carries the exclusion commented out: this turns it on.
+    @stock_exclusion ~s|# paths: ["/health"],|
+
+    defp health_past_force_ssl(igniter) do
+      path = "config/prod.exs"
+
+      if Igniter.exists?(igniter, path) do
+        Igniter.update_file(igniter, path, fn source ->
+          content = Rewrite.Source.get(source, :content)
+
+          cond do
+            content =~ @stock_exclusion ->
+              Rewrite.Source.update(
+                source,
+                :content,
+                String.replace(content, @stock_exclusion, ~s|paths: ["/health"],|)
+              )
+
+            content =~ "force_ssl" and not (content =~ ~s|"/health"|) ->
+              {:warning,
+               """
+               #{path} sets force_ssl without excluding the health path. Add it,
+               or the proxy's http check is redirected and no deploy turns healthy:
+
+                   force_ssl: [exclude: [paths: ["/health"], hosts: ["localhost", "127.0.0.1"]]]
+               """}
+
+            true ->
+              source
+          end
+        end)
+      else
+        igniter
       end
     end
 

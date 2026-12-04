@@ -3,7 +3,8 @@
 # image serves every environment. Written once by client_utils and yours to
 # change: the upgrader leaves it. CodeMySpec's deploy workflow runs it.
 service: <%= @app %>
-image: <%%= ENV["CMS_IMAGE_REPO"] || "<%= @app %>" %>
+# ghcr wants owner/name in lower case: in a workflow run, the repository's own.
+image: <%%= ENV["CMS_IMAGE_REPO"] || ENV["GITHUB_REPOSITORY"]&.downcase || "<%= @app %>" %>
 
 servers:
   web:
