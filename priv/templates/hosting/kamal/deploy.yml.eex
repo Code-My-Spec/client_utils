@@ -24,7 +24,10 @@ proxy:
     path: /health
 
 registry:
-  server: <%%= ENV["CMS_REGISTRY_SERVER"] %>
+  # ghcr.io where the environment's file names no CMS_REGISTRY_SERVER: a
+  # hosted uat's has none, and a first provision loads this config before
+  # it writes one.
+  server: <%%= ENV["CMS_REGISTRY_SERVER"] || "ghcr.io" %>
   username: <%%= ENV["KAMAL_REGISTRY_USERNAME"] %>
   password:
     - KAMAL_REGISTRY_PASSWORD

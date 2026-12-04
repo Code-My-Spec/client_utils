@@ -246,6 +246,19 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute without =~ "npm"
   end
 
+  test "the base config names ghcr.io where the environment's file names no registry" do
+    base = content(install(), "config/deploy.yml")
+
+    assert kamal_reads(base, [{"KAMAL_REGISTRY_USERNAME", "u"}]) =~
+             ~r/^registry:\n  server: ghcr\.io$/m
+
+    assert kamal_reads(base, [
+             {"KAMAL_REGISTRY_USERNAME", "u"},
+             {"CMS_REGISTRY_SERVER", "10.1.0.2:5000"}
+           ]) =~
+             "server: 10.1.0.2:5000"
+  end
+
   test "own-repo: a repo holding its own copies of the reusable workflows gets callers that call them" do
     sent =
       phx_test_project()
