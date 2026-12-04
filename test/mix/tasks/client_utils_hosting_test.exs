@@ -122,8 +122,10 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     igniter = install(phx_test_project(), ["--environments", "dev,uat"])
     dev = content(igniter, "config/deploy.dev.yml")
 
-    # null replaces config/deploy.yml's options in Kamal's merge, network and all.
-    assert dev =~ ~r/^servers:\n  web:\n    hosts:\n.*\n(    #.*\n)*    options: null$/m
+    # Kamal refuses `options: null` and its merge keeps a base network, so
+    # neither the dev destination nor the base config names one.
+    refute dev =~ ~r/^\s*options:/m
+    refute content(igniter, "config/deploy.yml") =~ ~r/^\s*(options|network):/m
     refute dev =~ "network:"
     refute dev =~ ~r/^accessories:/m
     assert content(igniter, "config/deploy.uat.yml") =~ "network: db_net"
