@@ -16,6 +16,11 @@ on:
         required: false
         type: string
         default: ""
+      host:
+        description: The hostname to serve on, on your own server and domain (empty on a CodeMySpec server)
+        required: false
+        type: string
+        default: ""
 permissions:
   # the provision job pushes a new environment's env file
   contents: write
@@ -27,4 +32,5 @@ jobs:
     with:
       environment: ${{ inputs.environment }}
       box: ${{ inputs.box }}
+      host: ${{ inputs.host }}
     secrets: inherit

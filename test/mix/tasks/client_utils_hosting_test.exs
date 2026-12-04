@@ -130,7 +130,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute dev =~ ~r/^\s*options:/m
     refute content(igniter, "config/deploy.yml") =~ ~r/^\s*(options|network):/m
     refute dev =~ "network:"
-    refute dev =~ ~r/^accessories:/m
+    refute kamal_reads(dev, []) =~ ~r/^accessories:/m
     assert content(igniter, "config/deploy.uat.yml") =~ "network: db_net"
   end
 
@@ -205,5 +205,107 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
     assert content(installed, elsewhere) =~ "SQL.query(Test.Repo,"
     refute "lib/test_web/controllers/health_controller.ex" in changed(installed)
+  end
+
+  test "an existing health route with another action is pointed at index, the one action the controller has" do
+    router = "lib/test_web/router.ex"
+
+    installed =
+      phx_test_project()
+      |> Igniter.update_file(router, fn source ->
+        Rewrite.Source.update(source, :content, fn content ->
+          String.replace(
+            content,
+            ~s|get "/", PageController, :home|,
+            ~s|get "/", PageController, :home\n    get "/health", HealthController, :show|
+          )
+        end)
+      end)
+      |> apply_igniter!()
+      |> install()
+
+    assert content(installed, router) =~ ~s|get "/health", HealthController, :index|
+    refute content(installed, router) =~ "HealthController, :show"
+  end
+
+  test "own-repo: a repo holding its own copies of the reusable workflows gets callers that call them" do
+    sent =
+      phx_test_project()
+      |> Igniter.create_new_file(".github/workflows/codemyspec-deploy.yml", "name: deploy\n")
+      |> apply_igniter!()
+
+    installed = install(sent)
+
+    for name <- ~w(provision-environment deploy backup restore) do
+      caller = content(installed, ".github/workflows/#{name}.yml")
+      assert caller =~ "uses: ./.github/workflows/codemyspec-#{name}.yml"
+      refute caller =~ "Code-My-Spec/code_my_spec/.github"
+    end
+  end
+
+  test "own-server: on the engineer's own server a destination holds its own Postgres and names nothing of ours" do
+    igniter = install(phx_test_project(), ["--environments", "dev,uat"])
+
+    own = [
+      {"CMS_OWN_SERVER", "1"},
+      {"BOX_HOST", "root@203.0.113.9"},
+      {"DEPLOY_HOST", "uat.shop.example"},
+      {"POSTGRES_USER", "shop"},
+      {"POSTGRES_DB", "shop_uat"}
+    ]
+
+    for env <- ~w(dev uat) do
+      read = kamal_reads(content(igniter, "config/deploy.#{env}.yml"), own)
+
+      # Kamal reaches the box by its address, whatever the hostname's DNS says.
+      assert read =~ ~r/^    hosts:\n    - 203\.0\.113\.9$/m
+
+      assert read =~
+               ~r/^accessories:\n  postgres:\n    image: postgres:17\n    host: 203\.0\.113\.9$/m
+
+      assert read =~ "POSTGRES_DB: shop_uat"
+      assert read =~ ~r/^      secret:\n      - POSTGRES_PASSWORD$/m
+      assert read =~ "OTEL_TRACES_EXPORTER: none"
+      refute read =~ ~r/^\s*options:/m
+      refute read =~ "db_net"
+      refute read =~ "otel-collector"
+      refute read =~ "OTEL_EXPORTER_OTLP_ENDPOINT"
+    end
+  end
+
+  test "own-server: on a CodeMySpec server a destination has no accessory and uat keeps the shared network" do
+    igniter = install(phx_test_project(), ["--environments", "dev,uat"])
+
+    refute kamal_reads(content(igniter, "config/deploy.dev.yml"), []) =~ ~r/^accessories:/m
+    assert kamal_reads(content(igniter, "config/deploy.uat.yml"), []) =~ "network: db_net"
+  end
+
+  # The destination as Kamal reads it: ERB over the job's environment, then YAML.
+  defp kamal_reads(destination, env) do
+    path = Path.join(System.tmp_dir!(), "destination-#{System.unique_integer([:positive])}.yml")
+    File.write!(path, destination)
+
+    hosted = [
+      {"CMS_OWN_SERVER", ""},
+      {"DEPLOY_HOST", "uat.shop.codemyspec.com"},
+      {"OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4318"},
+      {"OTEL_RESOURCE_ATTRIBUTES", "a=b"}
+    ]
+
+    {out, 0} =
+      System.cmd(
+        "ruby",
+        [
+          "-rerb",
+          "-ryaml",
+          "-e",
+          ~s|puts YAML.safe_load(ERB.new(File.read(ARGV[0])).result).to_yaml|,
+          path
+        ],
+        env: if(env == [], do: hosted, else: env)
+      )
+
+    File.rm!(path)
+    out
   end
 end

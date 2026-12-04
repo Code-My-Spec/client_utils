@@ -45,9 +45,24 @@ defmodule ClientUtils.Hosting do
   @doc "The release scripts, which must be executable."
   def scripts, do: ["rel/overlays/bin/server", "rel/overlays/bin/migrate"]
 
-  @doc "A caller's content, pinned to `pin`."
+  @doc """
+  A caller's content, pinned to `pin`. With `:local` it calls the copy of the
+  reusable workflow CodeMySpec sent to the repo itself, as a repo in the
+  customer's own GitHub account has.
+  """
+  def caller(name, :local) when name in @callers do
+    String.replace(
+      caller(name, @pin),
+      "uses: Code-My-Spec/code_my_spec/.github/workflows/#{name}.yml@#{@pin}",
+      "uses: ./#{local(name)}"
+    )
+  end
+
   def caller(name, pin) when name in @callers,
     do: render("callers/#{name}.yml", pin: pin)
+
+  @doc "Where a repo in the customer's own GitHub holds its copy of reusable workflow `name`."
+  def local(name), do: ".github/workflows/codemyspec-#{name}.yml"
 
   @doc "What `mix client_utils.hosting.<task>` says in an app with no igniter."
   def no_igniter(task) do

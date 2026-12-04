@@ -76,6 +76,9 @@ if Code.ensure_loaded?(Igniter) do
     """
     def owned(igniter, pin) do
       assigns = assigns(igniter, pin: pin)
+
+      # A repo holding its own copies keeps calling them.
+      pin = if Igniter.exists?(igniter, Hosting.local("deploy")), do: :local, else: pin
       {igniter, health_controller} = health_controller_path(igniter)
 
       files =
@@ -173,8 +176,17 @@ if Code.ensure_loaded?(Igniter) do
 
       case router && Igniter.Project.Module.find_module(igniter, router) do
         {:ok, {igniter, source, _zipper}} ->
-          if Rewrite.Source.get(source, :content) =~ "HealthController" do
-            igniter
+          content = Rewrite.Source.get(source, :content)
+
+          if content =~ "HealthController" do
+            # The controller client_utils writes answers index/2 only.
+            Igniter.update_file(igniter, Rewrite.Source.get(source, :path), fn source ->
+              Rewrite.Source.update(
+                source,
+                :content,
+                String.replace(content, ~r/(HealthController,\s*):\w+/, "\\1:index")
+              )
+            end)
           else
             Igniter.Libs.Phoenix.add_scope(
               igniter,
