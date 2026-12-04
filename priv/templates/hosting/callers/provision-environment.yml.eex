@@ -21,6 +21,11 @@ on:
         required: false
         type: string
         default: ""
+      revoke:
+        description: A public key CodeMySpec once put on your server, taken off once the deploy key opens it (empty for none)
+        required: false
+        type: string
+        default: ""
 permissions:
   # the provision job pushes a new environment's env file
   contents: write
@@ -33,4 +38,5 @@ jobs:
       environment: ${{ inputs.environment }}
       box: ${{ inputs.box }}
       host: ${{ inputs.host }}
+      revoke: ${{ inputs.revoke }}
     secrets: inherit
