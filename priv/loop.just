@@ -1,24 +1,32 @@
 # The CodeMySpec loop's recipes. Installed by `mix client_utils.gen.loop_recipes`,
 # which overwrites this file: do not edit it. To change one for this project,
-# define a recipe of the same name in the justfile that imports this.
+# define a recipe of the same name in the justfile that imports this. With
+# client_utils' ci.just imported too, import this first: of two imports
+# defining one recipe, the first wins, and ci.just's certify is static-only.
 
-# Run once in a work copy the loop has just cut, before any step.
+# Run once in a work copy the loop has just cut, before any step: the deps, and
+# the front end's npm packages when assets/package.json exists.
 copy-setup:
     mix deps.get
+    if [ -f assets/package-lock.json ]; then npm ci --prefix assets; elif [ -f assets/package.json ]; then npm install --prefix assets; fi
 
 # Run in a work copy before the loop removes it. Take down what copy-setup or
 # the checks made for this copy alone; never anything another copy shares.
 copy-teardown:
     @true
 
-# Every suite. The loop reads the SARIF files left in dir.
+# Every suite. The loop reads the SARIF files left in dir. The spex load the
+# built front end, so a project with an assets.build alias builds it first.
 run dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/exunit.sarif" -- mix test
+    if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex
 
-# Everything that must hold before work lands.
+# Everything that must hold before work lands. Assets build after the
+# warning-free compile, whose check their own compile would otherwise pre-empt.
 certify dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/format.sarif" -- mix format --check-formatted
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/compiler.sarif" -- mix compile --warnings-as-errors
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/exunit.sarif" -- mix test
+    if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex

@@ -16,12 +16,12 @@ defmodule ClientUtils.CiJustTest do
 
   defp index(lines, fragment), do: Enum.find_index(lines, &String.contains?(&1, fragment))
 
-  test "ci runs certify, the hook, the suite, then the journeys" do
+  test "ci runs static, the hook, the suite, then the journeys" do
     ci = recipe("ci")
 
     steps =
       Enum.map(
-        ["just certify", "just ci-extra", "run exunit -- {{ exunit }} ||", @journeys],
+        ["just static", "just ci-extra", "run exunit -- {{ exunit }} ||", @journeys],
         &index(ci, &1)
       )
 
@@ -29,12 +29,12 @@ defmodule ClientUtils.CiJustTest do
     assert steps == Enum.sort(steps)
   end
 
-  test "retry runs certify and the hook first, and always ends with journey coverage" do
+  test "retry runs static and the hook first, and always ends with journey coverage" do
     retry = recipe("retry")
-    certify = index(retry, "just certify")
+    static = index(retry, "just static")
     coverage = index(retry, "just journey-coverage")
 
-    assert certify < index(retry, "just ci-extra")
+    assert static < index(retry, "just ci-extra")
     assert index(retry, "just ci-extra") < index(retry, "run exunit")
     # No early exit between the start and coverage: a skipped step still reaches it.
     refute retry
@@ -42,10 +42,15 @@ defmodule ClientUtils.CiJustTest do
            |> Enum.any?(&(&1 =~ ~r/\bexit\b/ and not (&1 =~ "|| exit 1")))
   end
 
+  test "ci and retry never run certify, the loop's name, which loop.just may own" do
+    for name <- ~w(ci retry), do: refute(index(recipe(name), "just certify"), name)
+    assert index(recipe("certify"), "just static")
+  end
+
   @tag :tmp_dir
-  test "certify fails on two migrations at one version in a folder", %{tmp_dir: dir} do
+  test "static fails on two migrations at one version in a folder", %{tmp_dir: dir} do
     script = Path.expand("priv/migration_versions.sh")
-    assert index(recipe("certify"), "migration_versions")
+    assert index(recipe("static"), "migration_versions")
     File.mkdir_p!(Path.join(dir, "priv/repo/migrations"))
     File.mkdir_p!(Path.join(dir, "priv/other/migrations"))
     File.touch!(Path.join(dir, "priv/repo/migrations/20260101000000_a.exs"))
@@ -57,8 +62,8 @@ defmodule ClientUtils.CiJustTest do
     assert out =~ "priv/repo/migrations has more than one migration at version: 20260101000000"
   end
 
-  test "ci, retry and certify never drive a browser" do
-    for name <- ~w(ci retry certify), line <- recipe(name) do
+  test "ci, retry and static never drive a browser" do
+    for name <- ~w(ci retry static), line <- recipe(name) do
       refute line =~ ~r/CMS_E2E|CMS_JOURNEY_SLIDES_DIR|playwright|npm ci/, "#{name}: #{line}"
     end
   end

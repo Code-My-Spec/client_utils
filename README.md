@@ -100,6 +100,19 @@ ExUnit.start(formatters: [{ClientUtils.TestFormatter, streaming: true, output_fi
 | `CMS_RUN_OUTPUT`          | File the linked run writes its own stdout and stderr to                     |
 | `CMS_RUN_RESULT`          | File a linked run writes its unacknowledged events to if no harness takes them |
 
+## Loop recipes
+
+Run `mix client_utils.gen.loop_recipes` to write `loop.just`, the recipes the
+CodeMySpec loop calls (`copy-setup`, `copy-teardown`, `run`, `certify`), then
+put `set allow-duplicate-recipes` and `import 'loop.just'` at the top of the
+`justfile`. They suit a Phoenix app with spex as they are: `copy-setup` runs
+`npm ci --prefix assets` when `assets/package.json` exists, and `run` and
+`certify` run `mix assets.build` before the spex when `mix.exs` defines that
+alias. To change one, define a recipe of the same name in the `justfile`. If
+the `justfile` also imports `priv/ci.just`, import `loop.just` first: the first
+import of a recipe wins, and ci.just's `certify` runs only the static checks
+(ci and retry run `static`, so they are unaffected).
+
 ## License
 
 Apache 2.0

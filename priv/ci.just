@@ -1,4 +1,4 @@
-# The CI recipes: certify, ci, retry, journey-coverage. A project's justfile
+# The CI recipes: static, certify, ci, retry, journey-coverage. A project's justfile
 # takes them with
 #
 #     set allow-duplicate-recipes
@@ -10,8 +10,13 @@
 #
 # Each analyzer call leaves one SARIF 2.1.0 file in .code_my_spec/evidence/
 # through evidence.exs, and everything one recipe call runs shares one
-# EVIDENCE_CORRELATION; a recipe called from another (certify from ci) keeps its
+# EVIDENCE_CORRELATION; a recipe called from another (static from ci) keeps its
 # caller's. The loop passes a folder to these recipes; it is accepted and unused.
+#
+# ci and retry run `static`, never `certify`: certify is the loop's name, and
+# with loop.just imported first (the first import of a recipe wins) it is
+# loop.just's, which takes a folder and runs the suites. To change ci's static
+# checks, define `static`.
 
 # The evidence writer: a plain script, so it still records a project that does
 # not compile.
@@ -30,7 +35,7 @@ migration_versions := quote(source_directory() / "migration_versions.sh")
 # and exits non-zero on any finding.
 #
 # Format, compile and credo, each as SARIF evidence.
-certify *_loop_dir:
+static *_loop_dir:
     #!/usr/bin/env bash
     set -euo pipefail
     export EVIDENCE_CORRELATION="${EVIDENCE_CORRELATION:-$(uuidgen | tr 'A-Z' 'a-z')}"
@@ -40,21 +45,25 @@ certify *_loop_dir:
     MIX_ENV=test {{evidence}} run compiler -- mix compile --warnings-as-errors
     MIX_ENV=test {{evidence}} stamp credo "$credo" -- mix credo --strict --format sarif
 
-# A project's own ci checks, run after certify.
+# The loop's certify, for a project without loop.just: the static checks.
+certify *_loop_dir:
+    @just static
+
+# A project's own ci checks, run after static.
 ci-extra:
     @true
 
-# certify, ci-extra, the suite on a fresh test database (a red suite re-runs once
+# static, ci-extra, the suite on a fresh test database (a red suite re-runs once
 # with --failed, in the same correlation), then the journeys on the LiveView
 # driver under a 120 s limit (SIGTERM, then SIGKILL 10 s later), then journey
 # coverage.
 #
-# The full ci: certify, ci-extra, the suite, the journeys, journey coverage.
+# The full ci: static, ci-extra, the suite, the journeys, journey coverage.
 ci *_loop_dir:
     #!/usr/bin/env bash
     set -euo pipefail
     export EVIDENCE_CORRELATION="${EVIDENCE_CORRELATION:-$(uuidgen | tr 'A-Z' 'a-z')}"
-    just certify
+    just static
     just ci-extra
     MIX_ENV=test mix ecto.create --quiet
     MIX_ENV=test mix ecto.migrate
@@ -76,7 +85,7 @@ journey-coverage:
 # its last invocation there: none (never reached, or killed) re-runs whole; exit
 # 0 is skipped; red with failing tests re-runs --failed; any other red re-runs
 # whole. The journeys always re-run whole: a stage starts from the one before.
-# certify and ci-extra always run first (a red certify leaves no exunit evidence
+# static and ci-extra always run first (a red static leaves no exunit evidence
 # to retry from) and journey coverage always last. Non-zero if any still fails.
 #
 # Re-run only what the last ci left red.
@@ -102,7 +111,7 @@ retry *_loop_dirs:
     failed() { [ "$1" = failed ] && echo --failed; }
 
     status=0
-    just certify || status=1
+    just static || status=1
     just ci-extra || status=1
     MIX_ENV=test mix ecto.create --quiet || exit 1
     MIX_ENV=test mix ecto.migrate || exit 1

@@ -14,6 +14,15 @@ defmodule Mix.Tasks.ClientUtils.Gen.LoopRecipes do
 
       set allow-duplicate-recipes
       import 'loop.just'
+
+  A justfile that also imports client_utils' `ci.just` imports `loop.just`
+  first: of two imports defining one recipe, the first wins, and ci.just's
+  `certify` runs only the static checks.
+
+  The base recipes suit a Phoenix app with spex: `copy-setup` installs
+  `assets/`' npm packages when `assets/package.json` exists, and `run` and
+  `certify` run `mix assets.build` before the spex when `mix.exs` defines that
+  alias. A project with neither runs none of it.
   """
 
   use Mix.Task
@@ -31,5 +40,19 @@ defmodule Mix.Tasks.ClientUtils.Gen.LoopRecipes do
       [] -> :ok
       missing -> Mix.shell().info("add to the top of justfile:\n\n" <> Enum.join(missing, "\n"))
     end
+
+    if ci_just_first?(justfile) do
+      Mix.shell().info(
+        "move import 'loop.just' above the ci.just import: the first import wins, " <>
+          "and ci.just's certify runs only the static checks"
+      )
+    end
+  end
+
+  defp ci_just_first?(justfile) do
+    lines = String.split(justfile, "\n")
+    ci = Enum.find_index(lines, &(&1 =~ ~r/^\s*import\??\s.*ci\.just/))
+    loop = Enum.find_index(lines, &(&1 =~ ~r/^\s*import\??\s+'loop\.just'/))
+    ci != nil and loop != nil and ci < loop
   end
 end
