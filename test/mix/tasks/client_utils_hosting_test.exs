@@ -13,6 +13,8 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
   @created @callers ++
              [
+               "Dockerfile",
+               "config/deploy.yml",
                "config/deploy.uat.yml",
                "config/deploy.prod.yml",
                ".kamal/secrets",
@@ -51,6 +53,9 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     end
 
     assert content(igniter, "config/deploy.uat.yml") =~ "APP_ENV: uat"
+    assert content(igniter, "config/deploy.yml") =~ ~r/^service: test$/m
+    assert content(igniter, "Dockerfile") =~ "/app/_build/${MIX_ENV}/rel/test ./"
+    assert content(igniter, "Dockerfile") =~ ~r/^ARG ELIXIR_VERSION=\d+\.\d+\.\d+$/m
     assert content(igniter, "config/deploy.prod.yml") =~ "path: /health"
     assert content(igniter, ".kamal/secrets") =~ "bao kv get"
     # The test project has no deps, so its formatter may add the parens Phoenix's drops.
@@ -122,6 +127,17 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute dev =~ "network:"
     refute dev =~ ~r/^accessories:/m
     assert content(igniter, "config/deploy.uat.yml") =~ "network: db_net"
+  end
+
+  test "an app that has its own Dockerfile and base config keeps them" do
+    igniter =
+      phx_test_project()
+      |> Igniter.create_new_file("Dockerfile", "FROM mine\n")
+      |> Igniter.create_new_file("config/deploy.yml", "service: mine\n")
+      |> install()
+
+    assert content(igniter, "Dockerfile") == "FROM mine\n"
+    assert content(igniter, "config/deploy.yml") == "service: mine\n"
   end
 
   test "the upgrader rewrites an owned file and leaves the app's own" do

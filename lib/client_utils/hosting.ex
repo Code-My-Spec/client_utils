@@ -9,8 +9,9 @@ defmodule ClientUtils.Hosting do
   `.kamal/secrets-common` (what a destination deploy resolves its secrets
   from), the release scripts `rel/overlays/bin/server` and
   `rel/overlays/bin/migrate`, and the health controller. The rest the
-  installer writes once and leaves to the app: the Kamal destinations, the
-  `/health` route, the release module and the OTel config in runtime.exs.
+  installer writes once and leaves to the app: the `Dockerfile`, Kamal's base
+  config and its destinations, the `/health` route, the release module and
+  the OTel config in runtime.exs.
 
   Nothing here needs Igniter; what does is in the two tasks.
   """
@@ -24,11 +25,19 @@ defmodule ClientUtils.Hosting do
 
   @callers ~w(provision-environment deploy backup restore)
 
+  # The Elixir and OTP a new Dockerfile builds with, and the date suffix of
+  # the hexpm/elixir image for that pair: the same as cms_new's
+  # Phx.New.Toolchain. The Dockerfile is the app's own once written.
+  @toolchain [elixir: "1.20.5", otp: "29.1.2", image_date: "20261027"]
+
   @doc "The workflows-v<N> tag this version pins its callers to."
   def pin, do: @pin
 
   @doc "The OTLP endpoint every app exports to."
   def collector, do: @collector
+
+  @doc "The toolchain a new Dockerfile builds with: `:elixir`, `:otp`, `:image_date`."
+  def toolchain, do: @toolchain
 
   @doc "The names of the thin workflow callers."
   def callers, do: @callers

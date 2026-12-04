@@ -18,6 +18,7 @@ if Code.ensure_loaded?(Igniter) do
 
     - the thin callers `.github/workflows/{provision-environment,deploy,backup,restore}.yml`,
       pinned to this version's workflows-v<N> tag
+    - a `Dockerfile` and Kamal's base `config/deploy.yml`, where the app has none
     - a Kamal destination `config/deploy.<env>.yml` for each environment
     - `.kamal/secrets`, reading from OpenBao, and `.kamal/secrets-common`
     - the `/health` endpoint: its controller and its route
@@ -60,6 +61,7 @@ if Code.ensure_loaded?(Igniter) do
 
       igniter
       |> owned(Hosting.pin())
+      |> base(assigns)
       |> destinations(environments, assigns)
       |> release_file(assigns)
       |> health_route()
@@ -123,6 +125,20 @@ if Code.ensure_loaded?(Igniter) do
 
     # The app's release module, which bin/migrate calls.
     defp release_module(igniter), do: Igniter.Project.Module.module_name(igniter, "Release")
+
+    # The image and Kamal's base config, for an app that has neither (one not
+    # made by cms_new). The app's own once written.
+    defp base(igniter, assigns) do
+      igniter
+      |> Igniter.create_new_file(
+        "Dockerfile",
+        Hosting.render("docker/Dockerfile", Hosting.toolchain() ++ assigns),
+        on_exists: :skip
+      )
+      |> Igniter.create_new_file("config/deploy.yml", Hosting.render("kamal/deploy.yml", assigns),
+        on_exists: :skip
+      )
+    end
 
     # The app's own once written: an existing destination is left as it is.
     defp destinations(igniter, environments, assigns) do
