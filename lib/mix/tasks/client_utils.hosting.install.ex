@@ -137,7 +137,10 @@ if Code.ensure_loaded?(Igniter) do
       igniter
       |> Igniter.create_new_file(
         "Dockerfile",
-        Hosting.render("docker/Dockerfile", Hosting.toolchain() ++ assigns),
+        Hosting.render(
+          "docker/Dockerfile",
+          Hosting.toolchain() ++ [npm: Igniter.exists?(igniter, "assets/package.json")] ++ assigns
+        ),
         on_exists: :skip
       )
       |> Igniter.create_new_file("config/deploy.yml", Hosting.render("kamal/deploy.yml", assigns),

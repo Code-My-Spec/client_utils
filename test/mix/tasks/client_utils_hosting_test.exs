@@ -228,6 +228,24 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute content(installed, router) =~ "HealthController, :show"
   end
 
+  test "an app with assets/package.json gets a Dockerfile that installs its npm packages before the assets build" do
+    with_npm =
+      phx_test_project()
+      |> Igniter.create_new_file(
+        "assets/package.json",
+        ~s({"dependencies": {"html-to-image": "1.11.11"}})
+      )
+      |> install()
+      |> content("Dockerfile")
+
+    assert with_npm =~ "build-essential git curl nodejs npm"
+    [_before, after_install] = String.split(with_npm, "npm ci --prefix assets", parts: 2)
+    assert after_install =~ "mix assets.deploy"
+
+    without = content(install(), "Dockerfile")
+    refute without =~ "npm"
+  end
+
   test "own-repo: a repo holding its own copies of the reusable workflows gets callers that call them" do
     sent =
       phx_test_project()

@@ -18,7 +18,7 @@ ARG RUNNER_IMAGE="debian:${DEBIAN_VERSION}"
 FROM ${BUILDER_IMAGE} AS builder
 
 RUN apt-get update -y && \
-    apt-get install -y build-essential git curl && \
+    apt-get install -y build-essential git curl<%= if @npm, do: " nodejs npm" %> && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -52,7 +52,11 @@ RUN mix deps.compile
 COPY priv priv
 COPY lib lib
 COPY assets assets
-
+<%= if @npm do %>
+# assets/package.json names packages the bundle imports: without them
+# `mix assets.deploy` cannot resolve the import.
+RUN if [ -f assets/package-lock.json ]; then npm ci --prefix assets; else npm install --prefix assets; fi
+<% end %>
 # Compile BEFORE building assets. Phoenix 1.8 extracts colocated hooks and CSS
 # during compilation, into `phoenix-colocated/<app>/`, and `assets/css/app.css`
 # imports `phoenix-colocated/<app>/colocated.css` from there. Built the other
