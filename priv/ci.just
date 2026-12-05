@@ -34,7 +34,7 @@ migration_versions := quote(source_directory() / "migration_versions.sh")
 # stdout, which `stamp` keeps (complete stdout in .code_my_spec/evidence/credo.out),
 # and exits non-zero on any finding.
 #
-# Then, in a project with a structure file (.code_my_spec/architecture/structure.yml),
+# Then, in a project with a structure file (.code_my_spec/architecture/structure.json),
 # the structure check: a reference the file does not allow fails static, and so
 # certify. It reads what the `:structure` compiler recorded in the compile above.
 #
@@ -48,7 +48,7 @@ static *_loop_dir:
     MIX_ENV=test {{evidence}} run format -- mix format --check-formatted
     MIX_ENV=test {{evidence}} run compiler -- mix compile --warnings-as-errors
     MIX_ENV=test {{evidence}} stamp credo "$credo" -- mix credo --strict --format sarif
-    if [ -f .code_my_spec/architecture/structure.yml ]; then
+    if [ -f .code_my_spec/architecture/structure.json ]; then
         MIX_ENV=test {{evidence}} stamp structure .code_my_spec/evidence/structure.out -- mix client_utils.structure --format sarif
     fi
 

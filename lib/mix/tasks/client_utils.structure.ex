@@ -1,12 +1,12 @@
 defmodule Mix.Tasks.ClientUtils.Structure do
   @moduledoc """
   Checks the project's code against its structure file
-  (`.code_my_spec/architecture/structure.yml`, see `ClientUtils.Structure`),
+  (`.code_my_spec/architecture/structure.json`, see `ClientUtils.Structure`),
   and exits 1 when a reference breaks it.
 
       mix client_utils.structure
       mix client_utils.structure --format sarif
-      mix client_utils.structure --file path/to/structure.yml --aliases
+      mix client_utils.structure --file path/to/structure.json --aliases
 
   A project with no structure file has nothing to check: it says so and exits
   0, writing nothing, so no evidence claims a pass. With one, a project whose
@@ -18,7 +18,7 @@ defmodule Mix.Tasks.ClientUtils.Structure do
 
   alias ClientUtils.Structure
 
-  @file_path ".code_my_spec/architecture/structure.yml"
+  @file_path ".code_my_spec/architecture/structure.json"
 
   @impl true
   def run(args) do

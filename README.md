@@ -231,7 +231,7 @@ must run `mix client_utils.authorize` again after the server upgrade.
 
 ## Structure check
 
-A project says its architecture in `.code_my_spec/architecture/structure.yml`:
+A project says its architecture in `.code_my_spec/architecture/structure.json`:
 its modules, what each may depend on, what each exports (see
 `ClientUtils.Structure` for the file). Put the recorder before `:elixir`:
 

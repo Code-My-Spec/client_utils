@@ -1,7 +1,7 @@
 defmodule ClientUtils.Structure do
   @moduledoc """
   A project's architecture as its structure file says it
-  (`.code_my_spec/architecture/structure.yml`), and whether the code's real
+  (`.code_my_spec/architecture/structure.json`), and whether the code's real
   references keep to it.
 
   The file is the same for every stack. It names the project's modules, each
@@ -9,22 +9,20 @@ defmodule ClientUtils.Structure do
   with what it `may_depend_on`, what it `exports`, and whether the modules
   may form a cycle:
 
-      existing_violations: baseline      # or block, the default
-      acyclic: true
-      modules:
-        - name: billing
-          namespaces: [App.Billing]
-          paths: ["lib/app/billing/**"]
-          exports: [App.Billing]
-          may_depend_on: [accounts]
-        - name: invoicing
-          parent: billing
-          namespaces: [App.Billing.Invoicing]
-      externals:
-        forbidden_in:
-          billing: [Phoenix.LiveView]
-      baseline:
-        - {from: accounts, to: billing, file: lib/app/accounts/plan.ex}
+      {
+        "existing_violations": "baseline",
+        "acyclic": true,
+        "modules": [
+          {"name": "billing", "namespaces": ["App.Billing"], "paths": ["lib/app/billing/**"],
+           "exports": ["App.Billing"], "may_depend_on": ["accounts"]},
+          {"name": "invoicing", "parent": "billing", "namespaces": ["App.Billing.Invoicing"]}
+        ],
+        "externals": {"forbidden_in": {"billing": ["Phoenix.LiveView"]}},
+        "baseline": [{"from": "accounts", "to": "billing", "file": "lib/app/accounts/plan.ex"}]
+      }
+
+  `existing_violations` is `block` unless it says `baseline`. The file is JSON
+  so that every stack reads it with what it already has.
 
   A module with a `parent` is nested in it. A module may use what its children
   export; it may use a sibling or its parent only if it names it; and what a
@@ -74,10 +72,10 @@ defmodule ClientUtils.Structure do
   @doc "Reads a structure file. `{:error, reason}` when it is missing or is not a map."
   @spec read(String.t()) :: {:ok, map()} | {:error, String.t()}
   def read(path) do
-    {:ok, _} = Application.ensure_all_started(:yaml_elixir)
-
-    case YamlElixir.read_from_file(path) do
-      {:ok, %{} = structure} -> {:ok, structure}
+    with {:ok, text} <- File.read(path),
+         {:ok, %{} = structure} <- Jason.decode(text) do
+      {:ok, structure}
+    else
       {:ok, _other} -> {:error, "#{path} is not a structure file: it has no `modules`"}
       {:error, reason} -> {:error, "#{path} cannot be read: #{inspect(reason)}"}
     end
