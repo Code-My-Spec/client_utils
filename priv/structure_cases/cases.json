@@ -1083,5 +1083,207 @@
     "line": 3
    }
   ]
+ },
+ {
+  "name": "names joined by :: are under their namespace and its ::* export",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "accounts",
+     "paths": [
+      "src/accounts/**"
+     ],
+     "exports": [
+      "shop_app::accounts::find",
+      "shop_app::accounts::User::*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "billing",
+     "namespaces": [
+      "shop_app::billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "web",
+     "paths": [
+      "src/web.rs"
+     ],
+     "may_depend_on": [
+      "billing"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "web": [
+      "std::collections"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "src/billing/mod.rs",
+    "from_name": "shop_app::billing",
+    "to_name": "shop_app::accounts::find",
+    "to_file": "src/accounts/mod.rs",
+    "line": 8,
+    "external": null
+   },
+   {
+    "from_file": "src/billing/mod.rs",
+    "from_name": "shop_app::billing",
+    "to_name": "shop_app::accounts::User::name",
+    "to_file": "src/accounts/mod.rs",
+    "line": 9,
+    "external": null
+   },
+   {
+    "from_file": "src/web.rs",
+    "from_name": "shop_app::web",
+    "to_name": "shop_app::billing::invoice",
+    "to_file": "src/billing/mod.rs",
+    "line": 7,
+    "external": null
+   },
+   {
+    "from_file": "src/web.rs",
+    "from_name": "shop_app::web",
+    "to_name": "std::collectionsx::Thing",
+    "to_file": null,
+    "line": 3,
+    "external": "std"
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "a name joined by :: that is not exported, not allowed or forbidden is refused",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "accounts",
+     "paths": [
+      "src/accounts/**"
+     ],
+     "exports": [
+      "shop_app::accounts::find",
+      "shop_app::accounts::User::*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "billing",
+     "namespaces": [
+      "shop_app::billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "web",
+     "paths": [
+      "src/web.rs"
+     ],
+     "may_depend_on": [
+      "billing"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "web": [
+      "std::collections"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "src/billing/mod.rs",
+    "from_name": "shop_app::billing",
+    "to_name": "shop_app::accounts::store::load",
+    "to_file": "src/accounts/store.rs",
+    "line": 14,
+    "external": null
+   },
+   {
+    "from_file": "src/billing/mod.rs",
+    "from_name": "shop_app::billing",
+    "to_name": "shop_app::accounts::Userx",
+    "to_file": "src/accounts/mod.rs",
+    "line": 15,
+    "external": null
+   },
+   {
+    "from_file": "src/billing/mod.rs",
+    "from_name": "shop_app::billing",
+    "to_name": "shop_app::web::show",
+    "to_file": "src/web.rs",
+    "line": 20,
+    "external": null
+   },
+   {
+    "from_file": "src/web.rs",
+    "from_name": "shop_app::web",
+    "to_name": "std::collections::hash::map::HashMap",
+    "to_file": null,
+    "line": 2,
+    "external": "std"
+   },
+   {
+    "from_file": "src/web.rs",
+    "from_name": "shop_app::web",
+    "to_name": "shop_app::billing::invoice",
+    "to_file": "src/billing/mod.rs",
+    "line": 7,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "cycle",
+    "from": "billing",
+    "to": null,
+    "file": null,
+    "line": null
+   },
+   {
+    "rule": "not-exported",
+    "from": "billing",
+    "to": "accounts",
+    "file": "src/billing/mod.rs",
+    "line": 14
+   },
+   {
+    "rule": "not-exported",
+    "from": "billing",
+    "to": "accounts",
+    "file": "src/billing/mod.rs",
+    "line": 15
+   },
+   {
+    "rule": "not-allowed",
+    "from": "billing",
+    "to": "web",
+    "file": "src/billing/mod.rs",
+    "line": 20
+   },
+   {
+    "rule": "forbidden-external",
+    "from": "web",
+    "to": "std",
+    "file": "src/web.rs",
+    "line": 2
+   }
+  ]
  }
 ]

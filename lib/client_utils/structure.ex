@@ -7,7 +7,7 @@ defmodule ClientUtils.Structure do
   The file is the same for every stack. It names the project's modules, each
   by the files (`paths`, globs) or names (`namespaces`) that belong to it,
   with what it `may_depend_on`, what it `exports`, and whether the modules
-  may form a cycle:
+  may form a cycle. Names are joined by `.` or by `::`, as the stack writes them:
 
       {
         "existing_violations": "baseline",
@@ -380,14 +380,16 @@ defmodule ClientUtils.Structure do
   defp violation(rule, message, file, line, from, to),
     do: %{rule: rule, message: message, file: file, line: line, from: from, to: to}
 
+  # Names are joined by `.` (Elixir) or `::` (Rust).
   defp under?(name, namespace),
-    do: name == namespace or String.starts_with?(name, namespace <> ".")
+    do: name == namespace or String.starts_with?(name, [namespace <> ".", namespace <> "::"])
 
-  # An export is a name, or a name ending `.*` for it and everything under it.
+  # An export is a name, or a name ending `.*` or `::*` for it and everything under it.
   defp export?(export, name) do
-    case String.split(export, ".*") do
-      [prefix, ""] -> under?(name, prefix)
-      _exact -> name == export
+    cond do
+      String.ends_with?(export, "::*") -> under?(name, String.slice(export, 0..-4//1))
+      String.ends_with?(export, ".*") -> under?(name, String.slice(export, 0..-3//1))
+      true -> name == export
     end
   end
 
