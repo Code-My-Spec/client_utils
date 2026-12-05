@@ -1,0 +1,1087 @@
+[
+ {
+  "name": "an allowed use of an exported name passes",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/billing/invoice.ex",
+    "from_name": "App.Billing.Invoice",
+    "to_name": "App.Accounts",
+    "to_file": "lib/app/accounts.ex",
+    "line": 1,
+    "external": null
+   },
+   {
+    "from_file": "lib/app_web/live/x.ex",
+    "from_name": "AppWeb.X",
+    "to_name": "App.Billing",
+    "to_file": "lib/app/billing.ex",
+    "line": 1,
+    "external": null
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "a dependency the entry does not allow",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/accounts/plan.ex",
+    "from_name": "App.Accounts.Plan",
+    "to_name": "App.Billing",
+    "to_file": "lib/app/billing.ex",
+    "line": 7,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-allowed",
+    "from": "accounts",
+    "to": "billing",
+    "file": "lib/app/accounts/plan.ex",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "a name the module does not export, and a glob export",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app_web/live/x.ex",
+    "from_name": "AppWeb.X",
+    "to_name": "App.Billing.Invoice",
+    "to_file": "lib/app/billing/invoice.ex",
+    "line": 3,
+    "external": null
+   },
+   {
+    "from_file": "lib/app_web/live/x.ex",
+    "from_name": "AppWeb.X",
+    "to_name": "App.Accounts.User.Token",
+    "to_file": "lib/app/accounts/user/token.ex",
+    "line": 4,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-exported",
+    "from": "web",
+    "to": "billing",
+    "file": "lib/app_web/live/x.ex",
+    "line": 3
+   }
+  ]
+ },
+ {
+  "name": "references inside one module are its own business",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/billing/invoice.ex",
+    "from_name": "App.Billing.Invoice",
+    "to_name": "App.Billing.Line",
+    "to_file": "lib/app/billing/line.ex",
+    "line": 1,
+    "external": null
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "a forbidden outside package",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/billing/x.ex",
+    "from_name": "App.Billing.X",
+    "to_name": "Phoenix.LiveView.Socket",
+    "to_file": null,
+    "line": 9,
+    "external": "phoenix_live_view"
+   },
+   {
+    "from_file": "lib/app/billing/x.ex",
+    "from_name": "App.Billing.X",
+    "to_name": "Ecto.Query",
+    "to_file": null,
+    "line": 2,
+    "external": "ecto"
+   }
+  ],
+  "expect": [
+   {
+    "rule": "forbidden-external",
+    "from": "billing",
+    "to": "phoenix_live_view",
+    "file": "lib/app/billing/x.ex",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "a file in no module",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/stray.ex",
+    "from_name": "App.Stray",
+    "to_name": "App.Accounts",
+    "to_file": "lib/app/accounts.ex",
+    "line": 1,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "unclassified",
+    "from": null,
+    "to": null,
+    "file": "lib/app/stray.ex",
+    "line": null
+   }
+  ]
+ },
+ {
+  "name": "a cycle, reported once, with the dependency that closes it",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [
+   {
+    "from_file": "lib/app/billing/invoice.ex",
+    "from_name": "App.Billing.Invoice",
+    "to_name": "App.Accounts",
+    "to_file": "lib/app/accounts.ex",
+    "line": 1,
+    "external": null
+   },
+   {
+    "from_file": "lib/app/accounts/plan.ex",
+    "from_name": "App.Accounts.Plan",
+    "to_name": "App.Billing",
+    "to_file": "lib/app/billing.ex",
+    "line": 7,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "cycle",
+    "from": "accounts",
+    "to": null,
+    "file": null,
+    "line": null
+   },
+   {
+    "rule": "not-allowed",
+    "from": "accounts",
+    "to": "billing",
+    "file": "lib/app/accounts/plan.ex",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "a baseline accepts an old violation, and a baseline entry that matches nothing is stale",
+  "structure": {
+   "acyclic": false,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   },
+   "existing_violations": "baseline",
+   "baseline": [
+    {
+     "from": "accounts",
+     "to": "billing",
+     "file": "lib/app/accounts/plan.ex"
+    },
+    {
+     "from": "web",
+     "to": "nowhere"
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/accounts/plan.ex",
+    "from_name": "App.Accounts.Plan",
+    "to_name": "App.Billing",
+    "to_file": "lib/app/billing.ex",
+    "line": 7,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "stale-baseline",
+    "from": "web",
+    "to": "nowhere",
+    "file": null,
+    "line": null
+   }
+  ]
+ },
+ {
+  "name": "a baseline is ignored unless the file says existing violations are baselined",
+  "structure": {
+   "acyclic": false,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   },
+   "baseline": [
+    {
+     "from": "accounts",
+     "to": "billing"
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/accounts/plan.ex",
+    "from_name": "App.Accounts.Plan",
+    "to_name": "App.Billing",
+    "to_file": "lib/app/billing.ex",
+    "line": 7,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-allowed",
+    "from": "accounts",
+    "to": "billing",
+    "file": "lib/app/accounts/plan.ex",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "a dependency on a module the file does not have",
+  "structure": {
+   "acyclic": true,
+   "modules": [
+    {
+     "name": "billing",
+     "namespaces": [
+      "App.Billing"
+     ],
+     "exports": [
+      "App.Billing"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "accounts",
+     "paths": [
+      "lib/app/accounts/**",
+      "lib/app/accounts.ex"
+     ],
+     "exports": [
+      "App.Accounts",
+      "App.Accounts.User.*"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    },
+    {
+     "name": "jobs",
+     "paths": [
+      "lib/app/jobs/**"
+     ],
+     "may_depend_on": [
+      "biling"
+     ]
+    }
+   ],
+   "externals": {
+    "forbidden_in": {
+     "billing": [
+      "Phoenix.LiveView"
+     ]
+    }
+   }
+  },
+  "references": [],
+  "expect": [
+   {
+    "rule": "invalid-structure",
+    "from": "jobs",
+    "to": "biling",
+    "file": null,
+    "line": null
+   }
+  ]
+ },
+ {
+  "name": "nested: a parent uses what its child exports, and not what it does not",
+  "structure": {
+   "modules": [
+    {
+     "name": "ops",
+     "namespaces": [
+      "App.Ops"
+     ],
+     "exports": [
+      "App.Ops",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": [
+      "repo"
+     ]
+    },
+    {
+     "name": "mail",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Mail"
+     ],
+     "exports": [
+      "App.Ops.Mail",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "chat",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Chat"
+     ],
+     "exports": [
+      "App.Ops.Chat"
+     ],
+     "may_depend_on": [
+      "mail"
+     ]
+    },
+    {
+     "name": "repo",
+     "namespaces": [
+      "App.Repo"
+     ],
+     "exports": [
+      "App.Repo"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "namespaces": [
+      "AppWeb"
+     ],
+     "may_depend_on": [
+      "ops"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/ops.ex",
+    "from_name": "App.Ops",
+    "to_name": "App.Ops.Mail",
+    "to_file": null,
+    "line": 1,
+    "external": null
+   },
+   {
+    "from_file": "lib/app/ops.ex",
+    "from_name": "App.Ops",
+    "to_name": "App.Ops.Mail.Sender",
+    "to_file": null,
+    "line": 5,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-exported",
+    "from": "ops",
+    "to": "mail",
+    "file": "lib/app/ops.ex",
+    "line": 5
+   }
+  ]
+ },
+ {
+  "name": "nested: a sibling only when named, and an ancestor's dependency is the child's too",
+  "structure": {
+   "modules": [
+    {
+     "name": "ops",
+     "namespaces": [
+      "App.Ops"
+     ],
+     "exports": [
+      "App.Ops",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": [
+      "repo"
+     ]
+    },
+    {
+     "name": "mail",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Mail"
+     ],
+     "exports": [
+      "App.Ops.Mail",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "chat",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Chat"
+     ],
+     "exports": [
+      "App.Ops.Chat"
+     ],
+     "may_depend_on": [
+      "mail"
+     ]
+    },
+    {
+     "name": "repo",
+     "namespaces": [
+      "App.Repo"
+     ],
+     "exports": [
+      "App.Repo"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "namespaces": [
+      "AppWeb"
+     ],
+     "may_depend_on": [
+      "ops"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/ops/chat.ex",
+    "from_name": "App.Ops.Chat",
+    "to_name": "App.Ops.Mail",
+    "to_file": null,
+    "line": 1,
+    "external": null
+   },
+   {
+    "from_file": "lib/app/ops/mail.ex",
+    "from_name": "App.Ops.Mail",
+    "to_name": "App.Ops.Chat",
+    "to_file": null,
+    "line": 4,
+    "external": null
+   },
+   {
+    "from_file": "lib/app/ops/mail.ex",
+    "from_name": "App.Ops.Mail",
+    "to_name": "App.Repo",
+    "to_file": null,
+    "line": 6,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-allowed",
+    "from": "mail",
+    "to": "chat",
+    "file": "lib/app/ops/mail.ex",
+    "line": 4
+   }
+  ]
+ },
+ {
+  "name": "nested: from outside, a child's name is used through the parent that exports it",
+  "structure": {
+   "modules": [
+    {
+     "name": "ops",
+     "namespaces": [
+      "App.Ops"
+     ],
+     "exports": [
+      "App.Ops",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": [
+      "repo"
+     ]
+    },
+    {
+     "name": "mail",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Mail"
+     ],
+     "exports": [
+      "App.Ops.Mail",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "chat",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Chat"
+     ],
+     "exports": [
+      "App.Ops.Chat"
+     ],
+     "may_depend_on": [
+      "mail"
+     ]
+    },
+    {
+     "name": "repo",
+     "namespaces": [
+      "App.Repo"
+     ],
+     "exports": [
+      "App.Repo"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "namespaces": [
+      "AppWeb"
+     ],
+     "may_depend_on": [
+      "ops"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app_web/x.ex",
+    "from_name": "AppWeb.X",
+    "to_name": "App.Ops.Mail.Letter",
+    "to_file": null,
+    "line": 1,
+    "external": null
+   },
+   {
+    "from_file": "lib/app_web/x.ex",
+    "from_name": "AppWeb.X",
+    "to_name": "App.Ops.Mail",
+    "to_file": null,
+    "line": 8,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-allowed",
+    "from": "web",
+    "to": "mail",
+    "file": "lib/app_web/x.ex",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "nested: a child may not use its parent unless it names it",
+  "structure": {
+   "modules": [
+    {
+     "name": "ops",
+     "namespaces": [
+      "App.Ops"
+     ],
+     "exports": [
+      "App.Ops",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": [
+      "repo"
+     ]
+    },
+    {
+     "name": "mail",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Mail"
+     ],
+     "exports": [
+      "App.Ops.Mail",
+      "App.Ops.Mail.Letter"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "chat",
+     "parent": "ops",
+     "namespaces": [
+      "App.Ops.Chat"
+     ],
+     "exports": [
+      "App.Ops.Chat"
+     ],
+     "may_depend_on": [
+      "mail"
+     ]
+    },
+    {
+     "name": "repo",
+     "namespaces": [
+      "App.Repo"
+     ],
+     "exports": [
+      "App.Repo"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "namespaces": [
+      "AppWeb"
+     ],
+     "may_depend_on": [
+      "ops"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/ops/mail.ex",
+    "from_name": "App.Ops.Mail",
+    "to_name": "App.Ops",
+    "to_file": null,
+    "line": 3,
+    "external": null
+   }
+  ],
+  "expect": [
+   {
+    "rule": "not-allowed",
+    "from": "mail",
+    "to": "ops",
+    "file": "lib/app/ops/mail.ex",
+    "line": 3
+   }
+  ]
+ }
+]

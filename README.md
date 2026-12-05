@@ -228,3 +228,17 @@ Installation authorization uses the standard `/oauth/token` refresh grant. The
 private credential file is updated with the returned refresh token before making
 an API request. Installations created with the earlier custom widget credential
 must run `mix client_utils.authorize` again after the server upgrade.
+
+## Structure check
+
+A project says its architecture in `.code_my_spec/architecture/structure.yml`:
+its modules, what each may depend on, what each exports (see
+`ClientUtils.Structure` for the file). Put the recorder before `:elixir`:
+
+    compilers: [:structure] ++ Mix.compilers()
+
+and `mix client_utils.structure` fails on any reference the file does not
+allow, naming the file and line. `just static` runs it when the structure file
+exists, so a violation fails certify. The file and the violation form are the
+same for every stack; `priv/structure_cases/cases.json` holds the cases any
+stack's check must agree on.
