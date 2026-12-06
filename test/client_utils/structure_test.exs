@@ -15,8 +15,17 @@ defmodule ClientUtils.StructureTest do
       references =
         for ref <- @kase["references"], do: Map.new(ref, fn {k, v} -> {String.to_atom(k), v} end)
 
+      violations =
+        case @kase do
+          %{"plan" => plan, "changed" => changed} ->
+            Structure.plan_check(@kase["structure"], plan, changed, references)
+
+          _structure_only ->
+            Structure.check(@kase["structure"], references)
+        end
+
       found =
-        for v <- Structure.check(@kase["structure"], references),
+        for v <- violations,
             do: %{
               "rule" => v.rule,
               "from" => v.from,

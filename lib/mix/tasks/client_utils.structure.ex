@@ -23,7 +23,15 @@ defmodule Mix.Tasks.ClientUtils.Structure do
   @impl true
   def run(args) do
     {opts, _rest, _invalid} =
-      OptionParser.parse(args, strict: [format: :string, file: :string, aliases: :boolean])
+      OptionParser.parse(args,
+        strict: [
+          format: :string,
+          file: :string,
+          aliases: :boolean,
+          plan: :string,
+          changed: :string
+        ]
+      )
 
     path = opts[:file] || @file_path
 
@@ -32,7 +40,7 @@ defmodule Mix.Tasks.ClientUtils.Structure do
 
       with {:ok, structure} <- Structure.read(path),
            {:ok, references} <- Structure.ElixirReferences.read(aliases: opts[:aliases]) do
-        violations = Structure.check(structure, references)
+        violations = violations(structure, references, opts[:plan], opts[:changed])
         report(violations, opts[:format])
         if violations != [], do: exit({:shutdown, 1})
       else
@@ -40,6 +48,20 @@ defmodule Mix.Tasks.ClientUtils.Structure do
       end
     else
       Mix.shell().info("structure: not available, the project has no #{path}")
+    end
+  end
+
+  defp violations(structure, references, nil, _changed),
+    do: Structure.check(structure, references)
+
+  # With a plan, only the plan is judged: the files in `changed`, one a line.
+  defp violations(structure, references, plan, changed) do
+    with {:ok, text} <- File.read(plan),
+         {:ok, %{} = plan} <- Jason.decode(text),
+         {:ok, files} <- File.read(changed || "") do
+      Structure.plan_check(structure, plan, String.split(files, "\n", trim: true), references)
+    else
+      _unread -> Mix.raise("structure: --plan needs a plan file (JSON) and --changed a file list")
     end
   end
 

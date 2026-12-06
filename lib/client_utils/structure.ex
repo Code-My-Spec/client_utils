@@ -62,7 +62,9 @@ defmodule ClientUtils.Structure do
     "forbidden-external" => "A module uses an outside package its structure entry forbids.",
     "unclassified" => "A source file belongs to no module in the structure file.",
     "stale-baseline" => "A baseline entry no longer matches any violation.",
-    "invalid-structure" => "The structure file names something that does not exist."
+    "invalid-structure" => "The structure file names something that does not exist.",
+    "outside-plan" => "A work changed a module its plan does not touch.",
+    "invalid-plan" => "A plan touches something that is no module of the structure file."
   }
 
   @doc "The rules a violation can be of, each with what it means."
@@ -137,6 +139,59 @@ defmodule ClientUtils.Structure do
     (kept ++ stale)
     |> Enum.uniq()
     |> Enum.sort_by(&{&1.file || "", &1.line || 0, &1.rule, &1.message})
+  end
+
+  @doc """
+  The violations of a work's `plan` among the files it `changed`: a changed
+  file in a module the plan's `touches` does not name, sorted by file. A plan
+  that touches a module touches the modules nested in it. A file's module is
+  found by its path, and by the names `references` show it defines; a file in
+  no module (a test, a document) is not the plan's business.
+  """
+  @spec plan_check(map(), map(), [String.t()], [ref()]) :: [violation()]
+  def plan_check(structure, plan, changed, references) do
+    modules = Map.new(List.wrap(structure["modules"]), &{&1["name"], &1})
+    touches = List.wrap(plan["touches"])
+    names = Enum.group_by(references, & &1.from_file, & &1.from_name)
+
+    unknown =
+      for name <- touches, not is_map_key(modules, name) do
+        violation(
+          "invalid-plan",
+          "the plan touches #{name}, which is not a module of the structure file",
+          nil,
+          nil,
+          nil,
+          name
+        )
+      end
+
+    outside =
+      for file <- Enum.uniq(changed),
+          module <- modules_of(structure, file, Map.get(names, file, [])),
+          is_binary(module),
+          not Enum.any?([module | ancestors(modules, module)], &(&1 in touches)) do
+        may = if touches == [], do: "nothing", else: Enum.join(touches, ", ")
+
+        violation(
+          "outside-plan",
+          "#{file} is in #{module}, which this work's plan does not touch; it touches #{may}",
+          file,
+          nil,
+          module,
+          nil
+        )
+      end
+
+    Enum.sort_by(unknown ++ outside, &{&1.file || "", &1.message})
+  end
+
+  # A file's modules: those of the names it defines, else the one its path says.
+  defp modules_of(structure, file, names) do
+    case names |> Enum.map(&module_of(structure, file, &1)) |> Enum.uniq() do
+      [] -> [module_of(structure, file, nil)]
+      found -> found
+    end
   end
 
   # Names the file gives that are no module: a typo there allows nothing, silently.

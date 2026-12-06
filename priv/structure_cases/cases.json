@@ -1285,5 +1285,195 @@
     "line": 2
    }
   ]
+ },
+ {
+  "name": "a plan: changed files in the modules it touches, a nested module and files of no module pass",
+  "structure": {
+   "modules": [
+    {
+     "name": "billing",
+     "paths": [
+      "lib/app/billing/**",
+      "lib/app/billing.ex"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "invoicing",
+     "parent": "billing",
+     "namespaces": [
+      "App.Billing.Invoicing"
+     ]
+    },
+    {
+     "name": "accounts",
+     "namespaces": [
+      "App.Accounts"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/accounts/user.ex",
+    "from_name": "App.Accounts.User",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   },
+   {
+    "from_file": "lib/app/billing/invoicing/line.ex",
+    "from_name": "App.Billing.Invoicing.Line",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   },
+   {
+    "from_file": "lib/app_web/live/plan.ex",
+    "from_name": "AppWeb.PlanLive",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   }
+  ],
+  "plan": {
+   "touches": [
+    "billing",
+    "web"
+   ]
+  },
+  "changed": [
+   "lib/app/billing/price.ex",
+   "lib/app/billing/invoicing/line.ex",
+   "lib/app_web/live/plan.ex",
+   "test/app/billing_test.exs",
+   "README.md"
+  ],
+  "expect": []
+ },
+ {
+  "name": "a plan: a changed file in a module it does not touch is refused, found by path or by the name it defines; a touched module that does not exist is refused",
+  "structure": {
+   "modules": [
+    {
+     "name": "billing",
+     "paths": [
+      "lib/app/billing/**",
+      "lib/app/billing.ex"
+     ],
+     "may_depend_on": [
+      "accounts"
+     ]
+    },
+    {
+     "name": "invoicing",
+     "parent": "billing",
+     "namespaces": [
+      "App.Billing.Invoicing"
+     ]
+    },
+    {
+     "name": "accounts",
+     "namespaces": [
+      "App.Accounts"
+     ],
+     "may_depend_on": []
+    },
+    {
+     "name": "web",
+     "paths": [
+      "lib/app_web/**"
+     ],
+     "may_depend_on": [
+      "billing",
+      "accounts"
+     ]
+    }
+   ]
+  },
+  "references": [
+   {
+    "from_file": "lib/app/accounts/user.ex",
+    "from_name": "App.Accounts.User",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   },
+   {
+    "from_file": "lib/app/billing/invoicing/line.ex",
+    "from_name": "App.Billing.Invoicing.Line",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   },
+   {
+    "from_file": "lib/app_web/live/plan.ex",
+    "from_name": "AppWeb.PlanLive",
+    "to_name": "Kernel",
+    "to_file": null,
+    "line": 1,
+    "external": "elixir"
+   }
+  ],
+  "plan": {
+   "touches": [
+    "invoicing",
+    "payments"
+   ]
+  },
+  "changed": [
+   "lib/app/billing/price.ex",
+   "lib/app/billing/invoicing/line.ex",
+   "lib/app/accounts/user.ex",
+   "lib/app_web/live/plan.ex"
+  ],
+  "expect": [
+   {
+    "rule": "invalid-plan",
+    "from": null,
+    "to": "payments",
+    "file": null,
+    "line": null
+   },
+   {
+    "rule": "outside-plan",
+    "from": "accounts",
+    "to": null,
+    "file": "lib/app/accounts/user.ex",
+    "line": null
+   },
+   {
+    "rule": "outside-plan",
+    "from": "billing",
+    "to": null,
+    "file": "lib/app/billing/price.ex",
+    "line": null
+   },
+   {
+    "rule": "outside-plan",
+    "from": "web",
+    "to": null,
+    "file": "lib/app_web/live/plan.ex",
+    "line": null
+   }
+  ]
  }
 ]
