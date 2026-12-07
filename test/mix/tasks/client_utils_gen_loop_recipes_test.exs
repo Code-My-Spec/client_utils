@@ -61,6 +61,23 @@ defmodule Mix.Tasks.ClientUtils.Gen.LoopRecipesTest do
     assert List.last(calls) =~ "test mix client_utils.sarif out/spex.sarif -- mix spex"
   end
 
+  test "a project with journey tests has them walked by run and certify, after the suite", %{
+    tmp_dir: dir
+  } do
+    install(dir, "set allow-duplicate-recipes\nimport 'loop.just'\n")
+    File.write!(Path.join(dir, "mix.exs"), "aliases: []")
+    File.mkdir_p!(Path.join(dir, "test/journeys"))
+    File.write!(Path.join(dir, "test/journeys/first_test.exs"), "")
+
+    for recipe <- ~w(certify run) do
+      File.rm_rf!(Path.join(dir, "calls.log"))
+      calls = just(dir, [recipe, "out"])
+      suite = Enum.find_index(calls, &(&1 =~ "out/exunit.sarif -- mix test"))
+      walks = Enum.find_index(calls, &(&1 =~ "out/journeys.sarif -- mix test --seed 0 --include journey"))
+      assert suite && walks && suite < walks, recipe
+    end
+  end
+
   test "a project with assets installs its packages once and builds before the spex", %{
     tmp_dir: dir
   } do

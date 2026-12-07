@@ -15,10 +15,12 @@ copy-setup:
 copy-teardown:
     @true
 
-# Every suite. The loop reads the SARIF files left in dir. The spex load the
+# Every suite, the journey walks among them when the project has any (the
+# suite itself leaves them out by their tag). The loop reads the SARIF files left in dir. The spex load the
 # built front end, so a project with an assets.build alias builds it first.
 run dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/exunit.sarif" -- mix test
+    if ls test/journeys/*_test.exs >/dev/null 2>&1; then env MIX_ENV=test mix client_utils.sarif "{{dir}}/journeys.sarif" -- mix test --seed 0 --include journey test/journeys/*_test.exs; fi
     if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex
 
@@ -28,5 +30,6 @@ certify dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/format.sarif" -- mix format --check-formatted
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/compiler.sarif" -- mix compile --warnings-as-errors
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/exunit.sarif" -- mix test
+    if ls test/journeys/*_test.exs >/dev/null 2>&1; then env MIX_ENV=test mix client_utils.sarif "{{dir}}/journeys.sarif" -- mix test --seed 0 --include journey test/journeys/*_test.exs; fi
     if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex
