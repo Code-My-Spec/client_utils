@@ -84,6 +84,25 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert out =~ "no CTRF report holds a journey test"
   end
 
+  # Seen live, 2026-12-06: a specify work landed a fifth stage on a journey
+  # whose walk covered four, and main's ci was red until someone took it out.
+  test "a stage specified after the walk was built, which no test names yet, is left alone",
+       %{dir: dir} do
+    journey = Path.join(dir, ".code_my_spec/journeys/walk.yml")
+    File.write!(journey, File.read!(journey) <> "  - id: comes-later\n")
+
+    assert {_, 0} = walk(dir)
+    assert {out, 0} = coverage(dir)
+    assert results(out) == []
+
+    # A stage a test names is still held to a passed one.
+    write!(dir, "test/journeys/walk_test.exs", String.replace(@walk, "1 + 1 == 2", "1 + 1 == 3"))
+    File.rm_rf!(Path.join(dir, ".code_my_spec/evidence"))
+    assert {_, 2} = walk(dir)
+    assert {out, 1} = coverage(dir)
+    assert [%{"message" => %{"text" => "stage ends of walk" <> _}}] = results(out)
+  end
+
   test "a journey on the server's signed list is enforced: no walk is flagged, and neither it nor its file can go",
        %{dir: dir} do
     write!(dir, ".code_my_spec/journeys/ENFORCED", signed(["ghost"]))

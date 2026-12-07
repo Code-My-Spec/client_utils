@@ -8,7 +8,8 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
   in its `.code_my_spec/evidence/` that holds a journey test, and prints SARIF on
   stdout: one error per stage that has no passed test tagged `journey:<slug>`
   and `stage:<id>` (skipped is not passed; a journey no test names is planned and
-  left alone, unless it is enforced, see `ClientUtils.EnforcedJourneys`), one
+  left alone, and so is a stage no test names, which is specified before it is
+  built, unless the journey is enforced, see `ClientUtils.EnforcedJourneys`), one
   per enforced journey whose file is gone, and one when the report was made
   at another tree than the working tree's. Also one per enforced criterion
   (`ClientUtils.EnforcedJourneys.criteria/1`) with no passed test tagged
@@ -58,6 +59,12 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
     # file is written before its walk, so it is not held to one here.
     walked = for t <- tests(ctrf), tag <- t["tags"] || [], into: MapSet.new(), do: tag
 
+    # So is a stage: specified before it is built, it lands on main with no
+    # test yet (seen live, 2026-12-06: a specified stage turned main red for
+    # three runs). Credo's CMS0004 flags a stage with no test before a tested
+    # one, so only the stages after the last built one are left alone here.
+    named = for t <- tests(ctrf), do: MapSet.new(t["tags"] || [])
+
     enforced = ClientUtils.EnforcedJourneys.slugs()
 
     gone =
@@ -79,10 +86,9 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
           "journey:#{slug}" in walked or slug in enforced,
           {:ok, yaml} = YamlElixir.read_from_file(path),
           stage <- yaml["stages"] || [],
-          not Enum.any?(
-            passed,
-            &MapSet.subset?(MapSet.new(["journey:#{slug}", "stage:#{stage["id"]}"]), &1)
-          ) do
+          tags = MapSet.new(["journey:#{slug}", "stage:#{stage["id"]}"]),
+          slug in enforced or Enum.any?(named, &MapSet.subset?(tags, &1)),
+          not Enum.any?(passed, &MapSet.subset?(tags, &1)) do
         %{
           "ruleId" => "stage-not-passed",
           "level" => "error",
