@@ -1,40 +1,61 @@
 defmodule ClientUtils.Enforcer do
   @moduledoc """
-  Holds a latched scenario to its test. A story scenario with `enforce: true`
-  and `latch: true` must have a test tagged `criterion: "<its id>"`, not
-  skipped. `latch/1` sets `latch: true` on a story's enforced scenarios: the
-  loop does it when the story's build starts, so a story may land on main
-  specified, unlatched, before its tests exist.
+  Holds what is latched to its test.
 
-  It reads the story YAML and the tags ExUnit holds for each test; it runs no test.
+  - A story scenario with `enforce: true` and `latch: true` must have a test
+    tagged `criterion: "<its id>"`.
+  - A journey stage with `latch: true` must have a test tagged
+    `journey: "<slug>"` and `stage: "<its id>"`.
+
+  A skipped test does not count. `latch/2` sets the latches: the loop does it
+  when the story's or journey's build starts, so one may land on main
+  specified, unlatched, before its tests exist. A stage marked
+  `enforce: false` is written down only and is never latched.
+
+  It reads the YAML files and the tags ExUnit holds for each test; it runs no test.
   """
 
   @stories ".code_my_spec/stories"
+  @journeys ".code_my_spec/journeys"
   @tests "test/**/*_test.exs"
   @true_values [true, "true"]
 
   @doc """
-  The latched, enforced scenarios no test in `tests` carries, or only a skipped
-  one does: `{story file, scenario id}`. `tests` are ExUnit's own (`load/1`).
+  What is latched and no test in `tests` carries, or only a skipped one does:
+  `{file, text}`. `tests` are ExUnit's own (`load/1`).
   """
-  @spec missing(String.t(), [%{tags: map()}]) :: [{String.t(), String.t()}]
-  def missing(stories \\ @stories, tests) do
-    tagged =
-      for %{tags: %{criterion: id} = tags} <- tests, !tags[:skip], into: MapSet.new(), do: id
+  @spec missing([%{tags: map()}], String.t(), String.t()) :: [{String.t(), String.t()}]
+  def missing(tests, stories \\ @stories, journeys \\ @journeys) do
+    tags = for %{tags: tags} <- tests, !tags[:skip], do: tags
+    criteria = for %{criterion: id} <- tags, into: MapSet.new(), do: id
+    stages = for %{journey: slug, stage: id} <- tags, into: MapSet.new(), do: {slug, id}
 
-    for file <- Path.wildcard(Path.join(stories, "*.yml")),
-        rule <- List.wrap(YamlElixir.read_from_file!(file)["rules"]),
-        scenario <- List.wrap(rule["scenarios"]),
-        scenario["enforce"] in @true_values and scenario["latch"] in @true_values,
-        id = to_string(scenario["id"]),
-        id not in tagged,
-        do: {file, id}
+    scenarios =
+      for file <- Path.wildcard(Path.join(stories, "*.yml")),
+          rule <- List.wrap(YamlElixir.read_from_file!(file)["rules"]),
+          scenario <- List.wrap(rule["scenarios"]),
+          scenario["enforce"] in @true_values and scenario["latch"] in @true_values,
+          id = to_string(scenario["id"]),
+          id not in criteria,
+          do: {file, "latched scenario #{id} has no test that runs tagged criterion: \"#{id}\""}
+
+    scenarios ++
+      for file <- Path.wildcard(Path.join(journeys, "*.yml")),
+          journey = YamlElixir.read_from_file!(file),
+          slug = to_string(journey["slug"] || Path.basename(file, ".yml")),
+          %{} = stage <- List.wrap(journey["stages"]),
+          stage["latch"] in @true_values,
+          id = to_string(stage["id"]),
+          {slug, id} not in stages,
+          do:
+            {file,
+             "latched stage #{id} has no test that runs tagged journey: \"#{slug}\" and stage: \"#{id}\""}
   end
 
   @doc "What `missing/2` found, as SARIF 2.1.0: one error per scenario, at its story file."
   @spec sarif([{String.t(), String.t()}]) :: map()
   def sarif(missing) do
-    rule = "latched-scenario-untested"
+    rule = "latched-untested"
 
     %{
       "version" => "2.1.0",
@@ -48,35 +69,31 @@ defmodule ClientUtils.Enforcer do
                 %{
                   "id" => rule,
                   "shortDescription" => %{
-                    "text" => "A latched, enforced scenario has a test that runs"
+                    "text" => "A latched scenario or stage has a test that runs"
                   }
                 }
               ]
             }
           },
           "results" =>
-            for {file, id} <- missing do
+            for {file, text} <- missing do
               %{
                 "ruleId" => rule,
                 "level" => "error",
-                "message" => %{"text" => message(id)},
+                "message" => %{"text" => text},
                 "locations" => [
                   %{
                     "physicalLocation" => %{
                       "artifactLocation" => %{"uri" => Path.relative_to_cwd(file)}
                     }
                   }
-                ],
-                "partialFingerprints" => %{"scenario" => id}
+                ]
               }
             end
         }
       ]
     }
   end
-
-  @doc false
-  def message(id), do: "latched scenario #{id} has no test that runs tagged criterion: \"#{id}\""
 
   @doc """
   Every test the files matching `glob` define, as ExUnit holds them, so a tag
@@ -99,23 +116,43 @@ defmodule ClientUtils.Enforcer do
   end
 
   @doc """
-  Sets `latch: true` on every enforced scenario of the story file at `path`
-  that is not latched yet, and answers how many it latched. The line goes in
-  right under the scenario's `enforce`, so the rest of the file is untouched.
+  Sets `latch: true` in the file at `path` and answers how many it latched:
+  for `:story`, on every enforced scenario not latched yet, right under its
+  `enforce`; for `:journey`, on every stage not latched yet and not marked
+  `enforce: false`, right under its `- id`. The rest of the file is untouched.
   """
-  @spec latch(String.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
-  def latch(path) do
+  @spec latch(:story | :journey, String.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
+  def latch(kind, path) do
     case File.read(path) do
       {:ok, text} ->
-        latched = for(l <- String.split(text, "\n"), l =~ ~r/^\s*latch:\s*"?true"?\s*$/, do: l)
-        lines = text |> String.split("\n") |> latch_lines()
-        File.write!(path, Enum.join(lines, "\n"))
-        after_count = Enum.count(lines, &(&1 =~ ~r/^\s*latch:\s*"?true"?\s*$/))
-        {:ok, after_count - length(latched)}
+        lines = String.split(text, "\n")
+        latched = if kind == :story, do: latch_lines(lines), else: latch_stages(lines)
+        File.write!(path, Enum.join(latched, "\n"))
+        {:ok, length(latched) - length(lines)}
 
       {:error, reason} ->
         {:error, "#{path}: #{:file.format_error(reason)}"}
     end
+  end
+
+  # A stage opens at `- id:` and runs to the next one; its keys sit two past the dash.
+  defp latch_stages(lines) do
+    lines
+    |> Enum.chunk_while([], &chunk_stage/2, &{:cont, Enum.reverse(&1), []})
+    |> Enum.flat_map(fn [first | rest] = stage ->
+      with [_, indent] <- Regex.run(~r/^(\s*)- id:/, first),
+           false <- Enum.any?(stage, &(&1 =~ ~r/^\s*(latch:|enforce:\s*"?false)/)) do
+        [first, indent <> "  latch: true" | rest]
+      else
+        _ -> stage
+      end
+    end)
+  end
+
+  defp chunk_stage(line, []), do: {:cont, [line]}
+
+  defp chunk_stage(line, acc) do
+    if line =~ ~r/^\s*- id:/, do: {:cont, Enum.reverse(acc), [line]}, else: {:cont, [line | acc]}
   end
 
   # A scenario's keys sit at one indent; `- ` opens it. `enforce: true` gets a

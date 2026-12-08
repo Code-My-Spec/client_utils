@@ -26,13 +26,13 @@ run dir:
 
 # The enforcer, the one check each language implements its own way: exit
 # non-zero, and leave SARIF evidence in .code_my_spec/evidence with one error
-# per scenario marked `enforce: true` and `latch: true` that no test that runs
-# is tagged with. Here it reads ExUnit's own tags.
+# per latched scenario or journey stage that no test that runs is tagged with. Here it reads ExUnit's own tags.
 enforce:
     MIX_ENV=test elixir "${MIX_DEPS_PATH:-deps}/client_utils/priv/evidence.exs" stamp enforcer .code_my_spec/evidence/enforcer.out -- mix client_utils.enforcer --format sarif
 
-# Latches a story's enforced scenarios (`latch: true`): from then on certify
-# fails unless each has a test tagged with its id. Run when the story's build starts.
+# Latches a story's enforced scenarios or a journey's stages (`latch: true`):
+# from then on enforce fails unless each has its tagged test. The loop calls it
+# when that build starts: `just latch story <file name>`, `just latch journey <file name>`.
 latch kind id:
     mix client_utils.enforcer latch {{kind}} {{id}}
 

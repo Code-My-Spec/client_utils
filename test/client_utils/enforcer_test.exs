@@ -32,14 +32,14 @@ defmodule ClientUtils.EnforcerTest do
 
   test "an enforced scenario not latched is left alone", %{tmp_dir: dir} do
     {stories, _file} = project(dir, @story)
-    assert Enforcer.missing(stories, []) == []
+    assert Enforcer.missing([], stories, stories) == []
   end
 
   test "latch marks only the enforced scenarios, once, and they then need tests", %{tmp_dir: dir} do
     {stories, file} = project(dir, @story)
 
-    assert {:ok, 2} = Enforcer.latch(file)
-    assert {:ok, 0} = Enforcer.latch(file)
+    assert {:ok, 2} = Enforcer.latch(:story, file)
+    assert {:ok, 0} = Enforcer.latch(:story, file)
 
     scenarios =
       file
@@ -51,12 +51,13 @@ defmodule ClientUtils.EnforcerTest do
     assert for(s <- scenarios, do: {s["id"], s["latch"]}) ==
              [{"aaaa1111", true}, {"bbbb2222", true}, {"cccc3333", nil}]
 
-    assert Enforcer.missing(stories, []) == [{file, "aaaa1111"}, {file, "bbbb2222"}]
+    assert [{^file, "latched scenario aaaa1111" <> _}, {^file, "latched scenario bbbb2222" <> _}] =
+             Enforcer.missing([], stories, stories)
   end
 
   test "a tagged test meets a latched scenario; a skipped one does not", %{tmp_dir: dir} do
     {stories, file} = project(dir, @story)
-    {:ok, 2} = Enforcer.latch(file)
+    {:ok, 2} = Enforcer.latch(:story, file)
 
     tests = [
       %{tags: %{criterion: "aaaa1111"}},
@@ -64,18 +65,63 @@ defmodule ClientUtils.EnforcerTest do
       %{tags: %{}}
     ]
 
-    assert Enforcer.missing(stories, tests) == [{file, "bbbb2222"}]
+    assert [{^file, "latched scenario bbbb2222" <> _}] = Enforcer.missing(tests, stories, stories)
 
     assert %{
              "runs" => [
                %{"tool" => %{"driver" => %{"name" => "enforcer"}}, "results" => [result]}
              ]
            } =
-             Enforcer.sarif([{file, "bbbb2222"}])
+             Enforcer.sarif([{file, "latched scenario bbbb2222 has no test"}])
 
-    assert %{"level" => "error", "ruleId" => "latched-scenario-untested"} = result
+    assert %{"level" => "error", "ruleId" => "latched-untested"} = result
     assert result["message"]["text"] =~ "bbbb2222"
     assert %{"runs" => [%{"results" => []}]} = Enforcer.sarif([])
+  end
+
+  @journey """
+  slug: a-journey
+  title: "A journey"
+  stages:
+    - id: first
+      name: First
+      done_when: "It is."
+      stories: [aaaa1111]
+    - id: later
+      name: Later
+      enforce: false
+      done_when: "Not yet."
+    - id: last
+      name: Last
+      done_when: "It ends."
+  """
+
+  test "latch journey marks every stage but one written down only; each then needs its walk", %{
+    tmp_dir: dir
+  } do
+    file = Path.join(dir, "a-journey.yml")
+    File.write!(file, @journey)
+
+    assert {:ok, 2} = Enforcer.latch(:journey, file)
+    assert {:ok, 0} = Enforcer.latch(:journey, file)
+
+    stages = YamlElixir.read_from_file!(file)["stages"]
+
+    assert for(s <- stages, do: {s["id"], s["latch"]}) == [
+             {"first", true},
+             {"later", nil},
+             {"last", true}
+           ]
+
+    assert hd(stages)["stories"] == ["aaaa1111"]
+
+    tests = [
+      %{tags: %{journey: "a-journey", stage: "first"}},
+      %{tags: %{journey: "another", stage: "last"}},
+      %{tags: %{journey: "a-journey", stage: "last", skip: true}}
+    ]
+
+    assert [{^file, "latched stage last" <> _}] = Enforcer.missing(tests, dir, dir)
   end
 
   @tag criterion: "enforcer-reads-this-tag"
