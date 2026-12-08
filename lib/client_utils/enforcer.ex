@@ -1,22 +1,26 @@
 defmodule ClientUtils.Enforcer do
   @moduledoc """
   Holds a latched scenario to its test. A story scenario with `enforce: true`
-  and `latch: true` must have a test tagged `@tag criterion: "<its id>"`, not
+  and `latch: true` must have a test tagged `criterion: "<its id>"`, not
   skipped. `latch/1` sets `latch: true` on a story's enforced scenarios: the
   loop does it when the story's build starts, so a story may land on main
   specified, unlatched, before its tests exist.
 
-  It reads files only: the story YAML and the text of the test files.
+  It reads the story YAML and the tags ExUnit holds for each test; it runs no test.
   """
 
   @stories ".code_my_spec/stories"
-  @tests "test/**/*.exs"
+  @tests "test/**/*_test.exs"
   @true_values [true, "true"]
 
-  @doc "The latched, enforced scenarios with no tagged test that runs: `{story file, scenario id}`."
-  @spec missing(String.t(), String.t()) :: [{String.t(), String.t()}]
-  def missing(stories \\ @stories, tests \\ @tests) do
-    tagged = tagged(tests)
+  @doc """
+  The latched, enforced scenarios no test in `tests` carries, or only a skipped
+  one does: `{story file, scenario id}`. `tests` are ExUnit's own (`load/1`).
+  """
+  @spec missing(String.t(), [%{tags: map()}]) :: [{String.t(), String.t()}]
+  def missing(stories \\ @stories, tests) do
+    tagged =
+      for %{tags: %{criterion: id} = tags} <- tests, !tags[:skip], into: MapSet.new(), do: id
 
     for file <- Path.wildcard(Path.join(stories, "*.yml")),
         rule <- List.wrap(YamlElixir.read_from_file!(file)["rules"]),
@@ -27,41 +31,24 @@ defmodule ClientUtils.Enforcer do
         do: {file, id}
   end
 
-  # The criterion ids test files tag, leaving out a test tagged to be skipped.
-  # A test's tags are the `@tag` lines above it; comments and blank lines may
-  # sit between, any other line ends them.
-  defp tagged(tests) do
-    for file <- Path.wildcard(tests),
-        id <- file |> File.read!() |> file_ids(),
-        into: MapSet.new(),
-        do: id
-  end
+  @doc """
+  Every test the files matching `glob` define, as ExUnit holds them, so a tag
+  from `@moduletag`, a `describe` or a macro counts and a commented one does
+  not. It compiles the files and runs nothing: no test helper, no database.
+  """
+  @spec load(String.t()) :: [ExUnit.Test.t()]
+  def load(glob \\ @tests) do
+    Application.load(:ex_unit)
+    Application.put_env(:ex_unit, :autorun, false)
+    {:ok, _} = Application.ensure_all_started(:ex_unit)
 
-  defp file_ids(text) do
-    {ids, _tags} =
-      text
-      |> String.split("\n")
-      |> Enum.reduce({[], []}, fn line, {ids, tags} ->
-        cond do
-          line =~ ~r/^\s*@tag\b/ -> {ids, [line | tags]}
-          line =~ ~r/^\s*(#.*)?$/ -> {ids, tags}
-          line =~ ~r/^\s*(test|spec|scenario)[ (]/ -> {ids ++ tag_ids(tags), []}
-          true -> {ids, []}
-        end
-      end)
+    {:ok, modules, _} =
+      Kernel.ParallelCompiler.require(Path.wildcard(glob), return_diagnostics: true)
 
-    ids
-  end
-
-  defp tag_ids(tags) do
-    if Enum.any?(tags, &(&1 =~ ~r/@tag\s+(:skip|skip:)/)),
-      do: [],
-      else:
-        for(
-          tag <- tags,
-          [id] <- Regex.scan(~r/criterion: "([^"]+)"/, tag, capture: :all_but_first),
-          do: id
-        )
+    for module <- modules,
+        function_exported?(module, :__ex_unit__, 0),
+        test <- module.__ex_unit__().tests,
+        do: test
   end
 
   @doc """

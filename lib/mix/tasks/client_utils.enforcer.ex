@@ -18,7 +18,12 @@ defmodule Mix.Tasks.ClientUtils.Enforcer do
 
   @impl true
   def run([]) do
-    case Enforcer.missing() do
+    if Mix.env() != :test,
+      do: Mix.raise("mix client_utils.enforcer reads the tests: run it with MIX_ENV=test")
+
+    Mix.Task.run("compile")
+
+    case Enforcer.missing(Enforcer.load()) do
       [] ->
         :ok
 

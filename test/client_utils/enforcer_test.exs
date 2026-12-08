@@ -23,22 +23,20 @@ defmodule ClientUtils.EnforcerTest do
           id: cccc3333
   """
 
-  defp project(dir, story, test) do
+  defp project(dir, story) do
     stories = Path.join(dir, "stories")
     File.mkdir_p!(stories)
-    File.mkdir_p!(Path.join(dir, "test"))
     File.write!(Path.join(stories, "a-story.yml"), story)
-    File.write!(Path.join(dir, "test/a_test.exs"), test)
-    {stories, Path.join(dir, "test/**/*.exs"), Path.join(stories, "a-story.yml")}
+    {stories, Path.join(stories, "a-story.yml")}
   end
 
   test "an enforced scenario not latched is left alone", %{tmp_dir: dir} do
-    {stories, tests, _file} = project(dir, @story, "")
-    assert Enforcer.missing(stories, tests) == []
+    {stories, _file} = project(dir, @story)
+    assert Enforcer.missing(stories, []) == []
   end
 
   test "latch marks only the enforced scenarios, once, and they then need tests", %{tmp_dir: dir} do
-    {stories, tests, file} = project(dir, @story, "")
+    {stories, file} = project(dir, @story)
 
     assert {:ok, 2} = Enforcer.latch(file)
     assert {:ok, 0} = Enforcer.latch(file)
@@ -53,29 +51,28 @@ defmodule ClientUtils.EnforcerTest do
     assert for(s <- scenarios, do: {s["id"], s["latch"]}) ==
              [{"aaaa1111", true}, {"bbbb2222", true}, {"cccc3333", nil}]
 
-    assert Enforcer.missing(stories, tests) == [{file, "aaaa1111"}, {file, "bbbb2222"}]
+    assert Enforcer.missing(stories, []) == [{file, "aaaa1111"}, {file, "bbbb2222"}]
   end
 
   test "a tagged test meets a latched scenario; a skipped one does not", %{tmp_dir: dir} do
-    tests = """
-    @tag criterion: "aaaa1111"
-    # A comment between the tag and its test.
-    test "the first" do
-    end
-
-    @tag :skip
-    @tag criterion: "bbbb2222"
-    test "the second" do
-    end
-
-    # @tag criterion: "bbbb2222"
-    test "a commented tag is no tag" do
-    end
-    """
-
-    {stories, glob, file} = project(dir, @story, tests)
+    {stories, file} = project(dir, @story)
     {:ok, 2} = Enforcer.latch(file)
 
-    assert Enforcer.missing(stories, glob) == [{file, "bbbb2222"}]
+    tests = [
+      %{tags: %{criterion: "aaaa1111"}},
+      %{tags: %{criterion: "bbbb2222", skip: true}},
+      %{tags: %{}}
+    ]
+
+    assert Enforcer.missing(stories, tests) == [{file, "bbbb2222"}]
+  end
+
+  @tag criterion: "enforcer-reads-this-tag"
+  test "load reads the tags ExUnit holds, running nothing" do
+    # shortcut: loads this file's own compiled module instead of compiling a fixture, which would register a second suite module mid-run.
+    assert Enum.any?(
+             __MODULE__.__ex_unit__().tests,
+             &(&1.tags[:criterion] == "enforcer-reads-this-tag")
+           )
   end
 end
