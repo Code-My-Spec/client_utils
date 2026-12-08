@@ -24,11 +24,17 @@ run dir:
     if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex
 
+# Latches a story's enforced scenarios (`latch: true`): from then on certify
+# fails unless each has a test tagged with its id. Run when the story's build starts.
+latch kind id:
+    mix client_utils.enforcer latch {{kind}} {{id}}
+
 # Everything that must hold before work lands. Assets build after the
 # warning-free compile, whose check their own compile would otherwise pre-empt.
 certify dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/format.sarif" -- mix format --check-formatted
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/compiler.sarif" -- mix compile --warnings-as-errors
+    env MIX_ENV=test mix client_utils.sarif "{{dir}}/enforcer.sarif" -- mix client_utils.enforcer
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/exunit.sarif" -- mix test
     if ls test/journeys/*_test.exs >/dev/null 2>&1; then env MIX_ENV=test mix client_utils.sarif "{{dir}}/journeys.sarif" -- mix test --seed 0 --include journey test/journeys/*_test.exs; fi
     if grep -qs '"assets.build"' mix.exs; then env MIX_ENV=test mix assets.build; fi

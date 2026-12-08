@@ -38,7 +38,10 @@ migration_versions := quote(source_directory() / "migration_versions.sh")
 # the structure check: a reference the file does not allow fails static, and so
 # certify. It reads what the `:structure` compiler recorded in the compile above.
 #
-# Format, compile, credo and structure, each as SARIF evidence.
+# Then the enforcer: a scenario marked `enforce: true` and `latch: true` with no
+# test tagged `criterion: "<its id>"` fails static.
+#
+# Format, compile, credo, enforcer and structure, each as SARIF evidence.
 static *_loop_dir:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -48,9 +51,16 @@ static *_loop_dir:
     MIX_ENV=test {{evidence}} run format -- mix format --check-formatted
     MIX_ENV=test {{evidence}} run compiler -- mix compile --warnings-as-errors
     MIX_ENV=test {{evidence}} stamp credo "$credo" -- mix credo --strict --format sarif
+    MIX_ENV=test {{evidence}} run enforcer -- mix client_utils.enforcer
     if [ -f .code_my_spec/architecture/structure.json ]; then
         MIX_ENV=test {{evidence}} stamp structure .code_my_spec/evidence/structure.out -- mix client_utils.structure --format sarif
     fi
+
+# Latches a story's enforced scenarios (`latch: true`), so from then on static
+# fails unless each has a test tagged with its id. The loop calls it when the
+# story's build starts: `just latch story <story file name>`.
+latch kind id:
+    mix client_utils.enforcer latch {{kind}} {{id}}
 
 # The loop's certify, for a project without loop.just: the static checks.
 certify *_loop_dir:
