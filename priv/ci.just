@@ -51,16 +51,17 @@ static *_loop_dir:
     MIX_ENV=test {{evidence}} run format -- mix format --check-formatted
     MIX_ENV=test {{evidence}} run compiler -- mix compile --warnings-as-errors
     MIX_ENV=test {{evidence}} stamp credo "$credo" -- mix credo --strict --format sarif
-    {{evidence}} run enforcer -- just enforce
+    just enforce
     if [ -f .code_my_spec/architecture/structure.json ]; then
         MIX_ENV=test {{evidence}} stamp structure .code_my_spec/evidence/structure.out -- mix client_utils.structure --format sarif
     fi
 
 # The enforcer, the one check each language implements its own way: exit
-# non-zero, one line per scenario marked `enforce: true` and `latch: true` that
-# no test that runs is tagged with. Here it reads ExUnit's own tags.
+# non-zero, and leave SARIF evidence in .code_my_spec/evidence with one error
+# per scenario marked `enforce: true` and `latch: true` that no test that runs
+# is tagged with. Here it reads ExUnit's own tags.
 enforce:
-    env MIX_ENV=test mix client_utils.enforcer
+    MIX_ENV=test {{evidence}} stamp enforcer .code_my_spec/evidence/enforcer.out -- mix client_utils.enforcer --format sarif
 
 # Latches a story's enforced scenarios (`latch: true`), so from then on static
 # fails unless each has a test tagged with its id. The loop calls it when the

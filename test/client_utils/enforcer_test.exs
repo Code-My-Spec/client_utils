@@ -65,6 +65,17 @@ defmodule ClientUtils.EnforcerTest do
     ]
 
     assert Enforcer.missing(stories, tests) == [{file, "bbbb2222"}]
+
+    assert %{
+             "runs" => [
+               %{"tool" => %{"driver" => %{"name" => "enforcer"}}, "results" => [result]}
+             ]
+           } =
+             Enforcer.sarif([{file, "bbbb2222"}])
+
+    assert %{"level" => "error", "ruleId" => "latched-scenario-untested"} = result
+    assert result["message"]["text"] =~ "bbbb2222"
+    assert %{"runs" => [%{"results" => []}]} = Enforcer.sarif([])
   end
 
   @tag criterion: "enforcer-reads-this-tag"

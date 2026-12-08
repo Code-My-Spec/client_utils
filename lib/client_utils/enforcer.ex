@@ -31,6 +31,53 @@ defmodule ClientUtils.Enforcer do
         do: {file, id}
   end
 
+  @doc "What `missing/2` found, as SARIF 2.1.0: one error per scenario, at its story file."
+  @spec sarif([{String.t(), String.t()}]) :: map()
+  def sarif(missing) do
+    rule = "latched-scenario-untested"
+
+    %{
+      "version" => "2.1.0",
+      "$schema" => "https://json.schemastore.org/sarif-2.1.0.json",
+      "runs" => [
+        %{
+          "tool" => %{
+            "driver" => %{
+              "name" => "enforcer",
+              "rules" => [
+                %{
+                  "id" => rule,
+                  "shortDescription" => %{
+                    "text" => "A latched, enforced scenario has a test that runs"
+                  }
+                }
+              ]
+            }
+          },
+          "results" =>
+            for {file, id} <- missing do
+              %{
+                "ruleId" => rule,
+                "level" => "error",
+                "message" => %{"text" => message(id)},
+                "locations" => [
+                  %{
+                    "physicalLocation" => %{
+                      "artifactLocation" => %{"uri" => Path.relative_to_cwd(file)}
+                    }
+                  }
+                ],
+                "partialFingerprints" => %{"scenario" => id}
+              }
+            end
+        }
+      ]
+    }
+  end
+
+  @doc false
+  def message(id), do: "latched scenario #{id} has no test that runs tagged criterion: \"#{id}\""
+
   @doc """
   Every test the files matching `glob` define, as ExUnit holds them, so a tag
   from `@moduletag`, a `describe` or a macro counts and a commented one does

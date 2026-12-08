@@ -25,10 +25,11 @@ run dir:
     env MIX_ENV=test mix client_utils.sarif "{{dir}}/spex.sarif" -- mix spex
 
 # The enforcer, the one check each language implements its own way: exit
-# non-zero, one line per scenario marked `enforce: true` and `latch: true` that
-# no test that runs is tagged with. Here it reads ExUnit's own tags.
+# non-zero, and leave SARIF evidence in .code_my_spec/evidence with one error
+# per scenario marked `enforce: true` and `latch: true` that no test that runs
+# is tagged with. Here it reads ExUnit's own tags.
 enforce:
-    env MIX_ENV=test mix client_utils.enforcer
+    MIX_ENV=test elixir "${MIX_DEPS_PATH:-deps}/client_utils/priv/evidence.exs" stamp enforcer .code_my_spec/evidence/enforcer.out -- mix client_utils.enforcer --format sarif
 
 # Latches a story's enforced scenarios (`latch: true`): from then on certify
 # fails unless each has a test tagged with its id. Run when the story's build starts.
