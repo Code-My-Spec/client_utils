@@ -6,7 +6,7 @@ defmodule ClientUtils.MixProject do
   def project do
     [
       app: :client_utils,
-      version: "0.7.16",
+      version: "0.7.17",
       elixir: "~> 1.18",
       description: "ExUnit formatter with JSON output and distributed test coordination",
       package: package(),
@@ -65,7 +65,9 @@ defmodule ClientUtils.MixProject do
       # For the Credo checks in `ClientUtils.Check` and journey coverage, which
       # compile and run only where the project has them.
       {:credo, "~> 1.7", optional: true, runtime: false},
-      {:yaml_elixir, "~> 2.11", optional: true},
+      # Required: `just enforce` runs in every project's static checks and reads
+      # the story and journey files with it.
+      {:yaml_elixir, "~> 2.11"},
       # For `ClientUtils.JourneyCase` and `ClientUtils.JourneyStage`, which compile
       # only where the project tests with them.
       {:phoenix_test, "~> 0.14", optional: true},
