@@ -61,8 +61,8 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
 
     # So is a stage: specified before it is built, it lands on main with no
     # test yet (seen live, 2026-12-06: a specified stage turned main red for
-    # three runs). Credo's CMS0004 flags a stage with no test before a tested
-    # one, so only the stages after the last built one are left alone here.
+    # three runs). So a stage no test names is left alone here, and the
+    # enforcer fails it once it is latched.
     named = for t <- tests(ctrf), do: MapSet.new(t["tags"] || [])
 
     enforced = ClientUtils.EnforcedJourneys.slugs()

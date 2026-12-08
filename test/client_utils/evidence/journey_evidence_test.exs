@@ -42,7 +42,7 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     %{dir: dir}
   end
 
-  test "a stage after the last one under test is not flagged; a gap before it is", %{dir: dir} do
+  test "a stage with no test is not flagged, after the built ones or ahead of them", %{dir: dir} do
     texts = fn ->
       {sarif, _} = credo(dir)
 
@@ -55,7 +55,8 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert texts.() == []
 
     write!(dir, yml, "stages:\n  - id: skipped\n  - id: starts\n  - id: ends\n")
-    assert "stage skipped of walk has no test" in texts.()
+    # A stage added ahead of built ones is specified, not built: the latch holds it.
+    assert texts.() == []
   end
 
   test "a journey with no walk yet is left alone, a walk writes CTRF, and coverage fails the run without it",
