@@ -11,6 +11,7 @@ defmodule Mix.Tasks.ClientUtils.Sarif do
   Otherwise (another command, or a test run that died before any test failed)
   one error result with the last 4000 characters of its output. Exits with the
   command's status, and records the call in `meta.json` beside the output file.
+  Prints one line with the verdict; for a failure, the end of the output first.
   """
   @shortdoc "Runs a command and records its outcome as SARIF"
 
@@ -50,6 +51,15 @@ defmodule Mix.Tasks.ClientUtils.Sarif do
         }
       }
     })
+
+    # One verdict line per check, so whoever runs the recipe can tell green
+    # from red; a red one shows the end of what the command printed.
+    if status == 0 do
+      IO.puts("#{name}: passed in #{div(took_ms, 1000)}s")
+    else
+      IO.puts(String.slice(out, -4000, 4000))
+      IO.puts("#{name}: FAILED (exit #{status}) in #{div(took_ms, 1000)}s")
+    end
 
     System.halt(status)
   end
