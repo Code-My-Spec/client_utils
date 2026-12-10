@@ -10,7 +10,8 @@ defmodule ClientUtils.WidgetClient do
   Shared by applications through `client_utils`.
   """
 
-  use Slipstream
+  # A client that stops for want of a viewer is done, not crashed.
+  use Slipstream, restart: :transient
 
   require Logger
 
@@ -41,9 +42,11 @@ defmodule ClientUtils.WidgetClient do
           |> assign(:queued, [])
           |> assign(:awaiting, %{})
           |> assign(:authorizing, false)
+          |> assign(:viewers, %{})
+          |> assign(:idle_timer, nil)
 
         send(self(), :reconnect)
-        {:ok, socket}
+        {:ok, stop_when_idle(socket)}
 
       _ ->
         Logger.warning("[WidgetClient] cannot connect: not configured")
@@ -154,6 +157,16 @@ defmodule ClientUtils.WidgetClient do
   end
 
   @impl Slipstream
+  # A widget that is open on someone's screen. The client lives while one is,
+  # and stops soon after the last one goes: a client holds a connection to
+  # CodeMySpec, and one kept for every visitor who ever loaded a page runs
+  # the host, and CodeMySpec, out of connections.
+  def handle_cast({:viewer, pid}, socket) do
+    if timer = socket.assigns.idle_timer, do: Process.cancel_timer(timer)
+    viewers = watch(socket.assigns.viewers, pid)
+    {:noreply, socket |> assign(:viewers, viewers) |> assign(:idle_timer, nil)}
+  end
+
   def handle_cast({:send_message, body, attachments}, socket) do
     push(socket, socket.assigns.topic, "send_message", %{
       "body" => body,
@@ -220,6 +233,18 @@ defmodule ClientUtils.WidgetClient do
 
   def handle_info(:reconnect, %{assigns: %{connected: true}} = socket), do: {:noreply, socket}
   def handle_info(:reconnect, socket), do: {:noreply, authorize(socket, :connect)}
+
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, socket) do
+    socket = update(socket, :viewers, &Map.delete(&1, ref))
+    {:noreply, stop_when_idle(socket)}
+  end
+
+  def handle_info(:idle, %{assigns: %{viewers: viewers}} = socket) when viewers == %{} do
+    Logger.info("[WidgetClient] no widget open for #{socket.assigns.user_id}, stopping")
+    {:stop, :normal, socket}
+  end
+
+  def handle_info(:idle, socket), do: {:noreply, socket}
 
   def handle_info({:authorized, mode, result}, socket) do
     socket = assign(socket, :authorizing, false)
@@ -298,6 +323,21 @@ defmodule ClientUtils.WidgetClient do
       message
     )
   end
+
+  defp watch(viewers, pid) do
+    if pid in Map.values(viewers),
+      do: viewers,
+      else: Map.put(viewers, Process.monitor(pid), pid)
+  end
+
+  # Not at once: a page load ends one widget and starts the next.
+  defp stop_when_idle(%{assigns: %{viewers: viewers}} = socket) when viewers == %{} do
+    if timer = socket.assigns.idle_timer, do: Process.cancel_timer(timer)
+    idle = Application.get_env(:client_utils, :widget_idle_ms, 60_000)
+    assign(socket, :idle_timer, Process.send_after(self(), :idle, idle))
+  end
+
+  defp stop_when_idle(socket), do: socket
 
   defp backoff(attempts), do: min(trunc(:math.pow(2, attempts) * 1000), 10_000)
 

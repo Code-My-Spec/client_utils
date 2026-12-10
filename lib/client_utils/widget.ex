@@ -82,6 +82,10 @@ defmodule ClientUtils.Widget do
   @doc """
   Starts the user's client if not already running. Idempotent.
 
+  The calling process is the client's viewer. A client stops a minute after
+  its last viewer has gone (`:widget_idle_ms` of `:client_utils`), so a
+  visitor who has left holds no connection to CodeMySpec.
+
   A client already running with a *different* origin is replaced rather than
   reused. `origin` is what tells CodeMySpec which site a message came from, and
   it is sent once, when the socket connects — so a client started earlier
@@ -94,9 +98,17 @@ defmodule ClientUtils.Widget do
   """
   def ensure_started(user_id, user_email, origin \\ nil) do
     if Process.whereis(@supervisor),
-      do: start_client(user_id, user_email, origin),
+      do: user_id |> start_client(user_email, origin) |> viewed_by(self()),
       else: {:error, :not_configured}
   end
+
+  # The caller is a viewer: the client stops soon after its last one is gone.
+  defp viewed_by({:ok, pid} = started, viewer) do
+    GenServer.cast(pid, {:viewer, viewer})
+    started
+  end
+
+  defp viewed_by(other, _viewer), do: other
 
   defp start_client(user_id, user_email, origin) do
     spec =
