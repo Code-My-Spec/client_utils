@@ -49,7 +49,7 @@ permissions:
 jobs:
   deploy:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    uses: Code-My-Spec/code_my_spec/.github/workflows/deploy.yml@<%= @pin %>
+    uses: Code-My-Spec/hosted-workflows/.github/workflows/deploy.yml@<%= @pin %>
     with:
       environment: ${{ inputs.environment || (github.event_name == 'workflow_run' && 'uat') || 'dev' }}
       version: ${{ inputs.version || '' }}

@@ -33,7 +33,7 @@ permissions:
   packages: read
 jobs:
   provision:
-    uses: Code-My-Spec/code_my_spec/.github/workflows/provision-environment.yml@<%= @pin %>
+    uses: Code-My-Spec/hosted-workflows/.github/workflows/provision-environment.yml@<%= @pin %>
     with:
       environment: ${{ inputs.environment }}
       box: ${{ inputs.box }}

@@ -49,7 +49,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
     for path <- @callers do
       assert content(igniter, path) =~
-               ~r{uses: Code-My-Spec/code_my_spec/\.github/workflows/[a-z-]+\.yml@workflows-v1$}m
+               ~r{uses: Code-My-Spec/hosted-workflows/\.github/workflows/[a-z-]+\.yml@workflows-v1$}m
     end
 
     assert content(igniter, "config/deploy.uat.yml") =~ "APP_ENV: uat"
@@ -173,7 +173,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
     for name <- ClientUtils.Hosting.callers() do
       assert File.read!(Path.join(dir, "#{name}.yml")) =~
-               "uses: Code-My-Spec/code_my_spec/.github/workflows/#{name}.yml@#{ClientUtils.Hosting.pin()}\n"
+               "uses: Code-My-Spec/hosted-workflows/.github/workflows/#{name}.yml@#{ClientUtils.Hosting.pin()}\n"
     end
   end
 
@@ -270,7 +270,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     for name <- ~w(provision-environment deploy backup restore) do
       caller = content(installed, ".github/workflows/#{name}.yml")
       assert caller =~ "uses: ./.github/workflows/codemyspec-#{name}.yml"
-      refute caller =~ "Code-My-Spec/code_my_spec/.github"
+      refute caller =~ "Code-My-Spec/hosted-workflows/.github"
     end
   end
 

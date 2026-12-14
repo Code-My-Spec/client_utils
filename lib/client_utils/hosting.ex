@@ -17,7 +17,9 @@ defmodule ClientUtils.Hosting do
   """
 
   # The tag of CodeMySpec's reusable workflows this version pins its callers
-  # to: code_my_spec's .github/workflows/publish-workflows.yml moves it.
+  # to, in the public Code-My-Spec/hosted-workflows, which a repo in any
+  # organisation can call: code_my_spec's publish-workflows.yml copies the
+  # workflows there and moves the tag.
   @pin "workflows-v1"
 
   # Our one OTLP collector, on the boxes' db_net.
@@ -53,7 +55,7 @@ defmodule ClientUtils.Hosting do
   def caller(name, :local) when name in @callers do
     String.replace(
       caller(name, @pin),
-      "uses: Code-My-Spec/code_my_spec/.github/workflows/#{name}.yml@#{@pin}",
+      "uses: Code-My-Spec/hosted-workflows/.github/workflows/#{name}.yml@#{@pin}",
       "uses: ./#{local(name)}"
     )
   end

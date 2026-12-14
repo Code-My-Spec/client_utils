@@ -18,7 +18,7 @@ permissions:
   packages: read
 jobs:
   restore:
-    uses: Code-My-Spec/code_my_spec/.github/workflows/restore.yml@<%= @pin %>
+    uses: Code-My-Spec/hosted-workflows/.github/workflows/restore.yml@<%= @pin %>
     with:
       environment: ${{ inputs.environment }}
     secrets: inherit

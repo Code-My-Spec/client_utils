@@ -20,7 +20,7 @@ permissions:
   id-token: write
 jobs:
   backup:
-    uses: Code-My-Spec/code_my_spec/.github/workflows/backup.yml@<%= @pin %>
+    uses: Code-My-Spec/hosted-workflows/.github/workflows/backup.yml@<%= @pin %>
     with:
       environment: ${{ inputs.environment || 'prod' }}
     secrets: inherit
