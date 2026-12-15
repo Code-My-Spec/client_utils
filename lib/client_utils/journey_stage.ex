@@ -40,6 +40,30 @@ if Code.ensure_loaded?(PhoenixTest) do
     def visit(session, path),
       do: session |> PhoenixTest.visit(path) |> assets_built() |> connected()
 
+    @doc """
+    `PhoenixTest.within/3` in the one `selector` that shows `text`, for pressing the
+    button in a row: `in_row(session, "li", "Order tiles", &click_button(&1, "Archive"))`.
+
+    The two drivers have no selector for "contains this text" in common.
+    """
+    def in_row(session, selector, text, fun),
+      do: PhoenixTest.within(session, row(session, selector, text), fun)
+
+    defp row(%{__struct__: PhoenixTest.Playwright}, selector, text),
+      do: "#{selector}:has-text(#{inspect(text)})"
+
+    # :lexbor-contains sees only an element's own text, so a row whose text is in a child needs :has.
+    # shortcut: it also matches nothing for text over 16 bytes, so the text is matched in pieces that
+    # one element must hold in any order; go back to the whole text when lexbor is fixed.
+    defp row(_session, selector, text) do
+      contains =
+        ~r/.{1,4}/su
+        |> Regex.scan(text)
+        |> Enum.map_join(fn [piece] -> ":lexbor-contains(#{inspect(piece)})" end)
+
+      "#{selector}:is(#{contains}, :has(#{contains}))"
+    end
+
     # A LiveView page whose app.js never loaded has no socket, so every click is
     # dropped and the stage fails on a missing element, which reads as a walk bug.
     @assets_built_js "!document.querySelector('[data-phx-main],[data-phx-session]') || !!window.liveSocket"
