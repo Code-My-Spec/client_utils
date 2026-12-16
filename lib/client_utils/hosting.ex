@@ -22,7 +22,7 @@ defmodule ClientUtils.Hosting do
   # workflows there and moves the tag.
   @pin "workflows-v1"
 
-  # Our one OTLP collector, on the boxes' db_net.
+  # Our OTLP collector's usual name, for an environment whose file names none.
   @collector "http://cms-otel-collector:4318"
 
   @callers ~w(provision-environment deploy backup restore)

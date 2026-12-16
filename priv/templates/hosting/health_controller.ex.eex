@@ -1,7 +1,9 @@
 defmodule <%= @web %>.HealthController do
   @moduledoc """
   `GET /health`: 200 when the database answers, 503 otherwise. Kamal's proxy
-  and CodeMySpec read it after a deploy.
+  and CodeMySpec read it after a deploy. `commit` is the commit Kamal deployed
+  (its KAMAL_VERSION), which is how CodeMySpec shows what each environment
+  serves; nil anywhere Kamal did not start the app.
 
   Written by client_utils; `mix client_utils.hosting.upgrade` rewrites it.
   """
@@ -18,6 +20,7 @@ defmodule <%= @web %>.HealthController do
     |> json(%{
       status: if(healthy, do: "ok", else: "unhealthy"),
       version: to_string(Application.spec(:<%= @app %>, :vsn)),
+      commit: System.get_env("KAMAL_VERSION"),
       database: database
     })
   end

@@ -85,7 +85,7 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute dev =~ "cms-otel-collector"
 
     assert content(igniter, "config/deploy.uat.yml") =~
-             "OTEL_EXPORTER_OTLP_ENDPOINT: http://cms-otel-collector:4318"
+             ~s(OTEL_EXPORTER_OTLP_ENDPOINT: <%= ENV["OTEL_EXPORTER_OTLP_ENDPOINT"] || "http://cms-otel-collector:4318" %>)
   end
 
   test "customer-repo-installer: criterion 2 a second install run changes nothing" do
@@ -131,7 +131,12 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     refute content(igniter, "config/deploy.yml") =~ ~r/^\s*(options|network):/m
     refute dev =~ "network:"
     refute kamal_reads(dev, []) =~ ~r/^accessories:/m
-    assert content(igniter, "config/deploy.uat.yml") =~ "network: db_net"
+
+    # uat on one of our servers deploys as dev does: the box's Docker attaches
+    # a container to one network, kamal's own.
+    uat = content(igniter, "config/deploy.uat.yml")
+    refute uat =~ ~r/^\s*options:/m
+    refute uat =~ "network:"
   end
 
   test "an app that has its own Dockerfile and base config keeps them" do
@@ -190,6 +195,8 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
 
   test "the health controller the installer writes aliases Ecto.Adapters.SQL, as credo --strict asks" do
     controller = content(install(), "lib/test_web/controllers/health_controller.ex")
+    # The commit Kamal deployed, which CodeMySpec shows for the environment.
+    assert controller =~ ~s|commit: System.get_env("KAMAL_VERSION")|
 
     assert controller =~ "alias Ecto.Adapters.SQL\n"
     assert controller =~ "SQL.query(Test.Repo,"
@@ -304,11 +311,18 @@ defmodule Mix.Tasks.ClientUtils.HostingTest do
     end
   end
 
-  test "own-server: on a CodeMySpec server a destination has no accessory and uat keeps the shared network" do
+  test "own-server: on a CodeMySpec server a destination has no accessory and takes its collector from the environment's file" do
     igniter = install(phx_test_project(), ["--environments", "dev,uat"])
 
     refute kamal_reads(content(igniter, "config/deploy.dev.yml"), []) =~ ~r/^accessories:/m
-    assert kamal_reads(content(igniter, "config/deploy.uat.yml"), []) =~ "network: db_net"
+
+    uat = content(igniter, "config/deploy.uat.yml")
+    bare = kamal_reads(uat, [{"DEPLOY_HOST", "uat.shop.codemyspec.com"}])
+    refute bare =~ ~r/^accessories:/m
+    refute bare =~ "network:"
+    assert bare =~ "OTEL_EXPORTER_OTLP_ENDPOINT: http://cms-otel-collector:4318"
+
+    assert kamal_reads(uat, []) =~ "OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318"
   end
 
   # The destination as Kamal reads it: ERB over the job's environment, then YAML.
