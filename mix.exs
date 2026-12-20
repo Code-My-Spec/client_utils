@@ -32,7 +32,7 @@ defmodule ClientUtils.MixProject do
       files: ["lib", "priv", "mix.exs", "README.md", "LICENSE"],
       maintainers: ["John Davenport"],
       licenses: ["Apache-2.0"],
-      links: %{"GitHub" => @source_url}
+      links: %{"GitHub" => @source_url, "Website" => "https://codemyspec.com/developers"}
     ]
   end
 
