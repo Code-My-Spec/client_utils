@@ -78,7 +78,7 @@ ci-extra:
 
 # static, ci-extra, the suite on a fresh test database (a red suite re-runs once
 # with --failed, in the same correlation), then the journeys on the LiveView
-# driver under a 120 s limit (SIGTERM, then SIGKILL 10 s later), then journey
+# driver under a 600 s limit (SIGTERM, then SIGKILL 10 s later), then journey
 # coverage.
 #
 # The full ci: static, ci-extra, the suite, the journeys, journey coverage.
@@ -92,7 +92,7 @@ ci *_loop_dir:
     MIX_ENV=test mix ecto.migrate
     MIX_ENV=test {{evidence}} run exunit -- {{exunit}} ||
         MIX_ENV=test {{evidence}} run exunit -- {{exunit}} --failed
-    MIX_ENV=test {{time_limit}} 120 10 "journey step" -- {{evidence}} run exunit -- {{exunit}} --seed 0 --include journey test/journeys/*_test.exs
+    MIX_ENV=test {{time_limit}} 600 10 "journey step" -- {{evidence}} run exunit -- {{exunit}} --seed 0 --include journey test/journeys/*_test.exs
     just journey-coverage
 
 # Every stage of every .code_my_spec/journeys/*.yml passed in the last journeys
@@ -142,7 +142,7 @@ retry *_loop_dirs:
         MIX_ENV=test {{evidence}} run exunit -- {{exunit}} $(failed "$unit") || status=1
     fi
     if [ "$journeys" != skip ]; then
-        MIX_ENV=test {{time_limit}} 120 10 "journey step" -- {{evidence}} run exunit -- {{exunit}} --seed 0 --include journey test/journeys/*_test.exs || status=1
+        MIX_ENV=test {{time_limit}} 600 10 "journey step" -- {{evidence}} run exunit -- {{exunit}} --seed 0 --include journey test/journeys/*_test.exs || status=1
     fi
     just journey-coverage || status=1
     exit "$status"

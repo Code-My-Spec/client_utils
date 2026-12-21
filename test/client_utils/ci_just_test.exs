@@ -71,7 +71,7 @@ defmodule ClientUtils.CiJustTest do
   test "the journey step runs under the time limit" do
     for name <- ~w(ci retry) do
       line = Enum.at(recipe(name), index(recipe(name), @journeys))
-      assert line =~ ~s({{ time_limit }} 120 10 "journey step" -- {{ evidence }} run), name
+      assert line =~ ~s({{ time_limit }} 600 10 "journey step" -- {{ evidence }} run), name
     end
   end
 
