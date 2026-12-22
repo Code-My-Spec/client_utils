@@ -32,6 +32,19 @@ defmodule ClientUtils.LiveEmbedTest do
     end
   end
 
+  defmodule Accounts do
+    @moduledoc false
+    def get_user_by_email("grace@example.com"), do: :grace
+    def get_user_by_email(_email), do: nil
+    def generate_user_session_token(:grace), do: "Grace"
+  end
+
+  defmodule Away do
+    @moduledoc false
+    use Phoenix.Controller, formats: []
+    def go(conn, _params), do: redirect(conn, to: "/log-in")
+  end
+
   defmodule Router do
     @moduledoc false
     use Phoenix.Router
@@ -39,15 +52,18 @@ defmodule ClientUtils.LiveEmbedTest do
 
     pipeline :browser do
       plug(:fetch_session)
+      plug(ClientUtils.LiveEmbed.SignIn, context: Accounts)
       plug(:who)
       plug(:put_root_layout, html: {Layout, :root})
     end
 
-    def who(conn, _opts), do: put_session(conn, :who, "Ada")
+    def who(conn, _opts), do: put_session(conn, :who, get_session(conn, :user_token) || "Ada")
 
     scope "/" do
       pipe_through(:browser)
       live("/hi", Page)
+      live("/there", Page)
+      get("/away", Away, :go)
     end
   end
 
@@ -104,6 +120,7 @@ defmodule ClientUtils.LiveEmbedTest do
 
     assert html =~ "Hello Ada"
     assert html =~ "<style>b{color:red}</style>"
+    assert html =~ ~s(<base href="http://www.example.com:80/hi">)
     assert html =~ "go('<\\/script>')"
     assert html =~ "data:image/svg+xml"
     refute html =~ "/assets/app"
@@ -146,6 +163,24 @@ defmodule ClientUtils.LiveEmbedTest do
 
     assert connect.(ticket: "made-up", vsn: "2.0.0").status == 401
     refute_received {_ref, :upgrade, _}
+  end
+
+  test "a page is seen as whoever the token names, and so is the page a link of it opens" do
+    named = &page(LiveEmbed.token("the-project-key", &1, &2))
+    html = named.("/hi", "grace@example.com").resp_body
+    assert html =~ "Hello Grace"
+
+    next = get("/_embed/page?" <> URI.encode_query(path: "/there", ticket: ticket(html)))
+    assert next.status == 200 and next.resp_body =~ "Hello Grace"
+    assert ticket(next.resp_body)
+
+    nobody = named.("/hi", "nobody@example.com")
+    assert nobody.status == 409 and nobody.resp_body =~ "Nobody here has the email nobody@"
+    away = named.("/away", nil)
+    assert away.status == 409 and away.resp_body =~ "sends its visitor to /log-in"
+
+    # A request from outside cannot say who it is.
+    refute get("/hi?live_embed_as=grace@example.com").resp_body =~ "Grace"
   end
 
   test "an image is given to who has the ticket, and nothing that is no image" do

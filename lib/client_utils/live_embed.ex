@@ -18,6 +18,11 @@ defmodule ClientUtils.LiveEmbed do
   LiveSocket is pointed at `/_embed/live/websocket`, where the ticket stands
   for the cookies, and Phoenix takes the connection as any other.
 
+  A token may name who the page is seen by (`token/3`). The application signs
+  them in with `ClientUtils.LiveEmbed.SignIn`, in its browser pipeline. A link
+  to another page of the application opens it in the same frame, as the same
+  visitor.
+
   Whoever has the document has the page as the visitor it was made for, until
   the ticket runs out.
   """
@@ -29,9 +34,13 @@ defmodule ClientUtils.LiveEmbed do
   @page_age 600
   @ticket_age 8 * 60 * 60
 
-  @doc "A token for the page at `path`, signed with the application's deploy key."
-  @spec token(String.t(), String.t()) :: String.t()
-  def token(deploy_key, "/" <> _ = path), do: Plug.Crypto.sign(pad(deploy_key), @salt, path)
+  @doc """
+  A token for the page at `path`, signed with the application's deploy key, as
+  the user with the email `as` sees it, or, with none, a visitor not signed in.
+  """
+  @spec token(String.t(), String.t(), String.t() | nil) :: String.t()
+  def token(deploy_key, "/" <> _ = path, as \\ nil),
+    do: Plug.Crypto.sign(pad(deploy_key), @salt, {path, as})
 
   @impl true
   def init(opts), do: Keyword.fetch!(opts, :otp_app)
@@ -47,12 +56,17 @@ defmodule ClientUtils.LiveEmbed do
 
   def call(conn, _otp_app), do: conn
 
+  # A page is asked for with a token, or, from a page already shown, with its ticket.
   defp embed(conn, ["page"], key) do
     conn = put_resp_header(conn, "access-control-allow-origin", "*")
 
-    case Plug.Crypto.verify(pad(key), @salt, conn.query_params["token"], max_age: @page_age) do
-      {:ok, path} -> page(conn, path)
-      {:error, _reason} -> send_resp(conn, 401, "")
+    with {:error, _} <-
+           Plug.Crypto.verify(pad(key), @salt, conn.query_params["token"], max_age: @page_age),
+         {:error, _} <- opened(conn) do
+      send_resp(conn, 401, "")
+    else
+      {:ok, {path, as}} -> page(conn, path, as, "")
+      {:ok, cookies} -> page(conn, conn.query_params["path"] || "/", nil, cookies)
     end
   end
 
@@ -98,33 +112,56 @@ defmodule ClientUtils.LiveEmbed do
     Plug.Crypto.decrypt(secret(conn), @salt, ticket, max_age: @ticket_age)
   end
 
-  defp page(conn, path) do
-    case get(conn, path) do
-      %{status: 200} = page ->
-        ticket =
-          Plug.Crypto.encrypt(secret(conn), @salt, cookies(page), max_age: @ticket_age)
+  defp page(conn, "/" <> _ = path, as, held) do
+    page = get(conn, path, as, held)
+
+    case page do
+      %{status: 200} ->
+        cookies =
+          held
+          |> held()
+          |> Map.merge(set(page))
+          |> Enum.map_join("; ", &"#{elem(&1, 0)}=#{elem(&1, 1)}")
+
+        ticket = Plug.Crypto.encrypt(secret(conn), @salt, cookies, max_age: @ticket_age)
 
         conn
         |> put_resp_content_type("text/html")
         |> put_resp_header("cache-control", "no-store")
         |> send_resp(200, document(conn, path, page.resp_body, ticket))
 
+      %{status: status} when status in 300..399 ->
+        send_resp(
+          conn,
+          409,
+          "This page sends its visitor to #{hd(get_resp_header(page, "location"))}."
+        )
+
+      %{private: %{live_embed_nobody: email}} ->
+        send_resp(conn, 409, "Nobody here has the email #{email}.")
+
       %{status: status} ->
-        send_resp(conn, 502, "the page answered #{status}")
+        send_resp(conn, 409, "The app answered #{status}.")
     end
   end
 
-  defp cookies(page),
-    do:
-      Enum.map_join(page.resp_cookies, "; ", fn {name, %{value: value}} -> "#{name}=#{value}" end)
+  defp page(conn, _path, _as, _held), do: send_resp(conn, 404, "")
 
-  # The application's own answer to a visitor's request, asked in process.
-  defp get(conn, path) do
+  defp held(cookies), do: Plug.Conn.Cookies.decode(cookies)
+
+  defp set(page),
+    do: for({name, %{value: value}} <- page.resp_cookies, into: %{}, do: {name, value})
+
+  # The application's own answer to a visitor's request, asked in process. Who it is asked as is said where no
+  # request from outside can say it.
+  defp get(conn, path, as \\ nil, cookies \\ "") do
     endpoint = conn.private.phoenix_endpoint
 
     %Plug.Conn{}
     |> Plug.Adapters.Test.Conn.conn(:get, path, nil)
     |> Map.merge(%{host: conn.host, port: conn.port, scheme: conn.scheme})
+    |> put_req_header("cookie", cookies)
+    |> put_private(:live_embed_as, as)
     |> endpoint.call(endpoint.init([]))
     |> fetch_cookies()
   end
@@ -161,6 +198,7 @@ defmodule ClientUtils.LiveEmbed do
       "<head>",
       IO.iodata_to_binary([
         "<head>",
+        ~s(<base href="#{Plug.HTML.html_escape(said.page)}">),
         styles,
         script_tag(["(", stand_ins(), ")(", encode(said), ")"])
       ]),
@@ -213,9 +251,9 @@ defmodule ClientUtils.LiveEmbed do
         getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => void m.set(k, String(v)),
         removeItem: (k) => void m.delete(k), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null,
         get length() { return m.size } } };
-      for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { value: store() });
+      for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { value: store(), configurable: true });
       let cookie = '';
-      Object.defineProperty(document, 'cookie', { get: () => cookie, set: (v) => { cookie = v } });
+      Object.defineProperty(document, 'cookie', { configurable: true, get: () => cookie, set: (v) => { cookie = v } });
       history.pushState = history.replaceState = () => {};
       const seen = new Map();
       const show = (img) => {
@@ -229,14 +267,28 @@ defmodule ClientUtils.LiveEmbed do
         if (c.type === 'attributes') { if (c.target.tagName === 'IMG') show(c.target); }
         else for (const n of c.addedNodes) if (n.querySelectorAll) { if (n.tagName === 'IMG') show(n); n.querySelectorAll('img').forEach(show); }
       } }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
-      const Real = window.WebSocket;
+      // A link to another page of the app is opened here. LiveView follows its own patches; anything else would
+      // take the frame off to an address it may not load.
+      const note = (words) => { const p = document.createElement('p'); p.textContent = words; p.setAttribute('role', 'status'); p.style = 'position:fixed;bottom:12px;left:12px;right:12px;z-index:99999;margin:0;padding:10px 14px;border-radius:8px;background:#222;color:#fff;font:14px system-ui'; document.body.append(p); setTimeout(() => p.remove(), 6000); };
+      const go = (path) => fetch(at.http + '/_embed/page?' + new URLSearchParams({ path, ticket: at.ticket }))
+        .then(async (r) => { const html = await r.text(); if (!r.ok) return note(html); window.liveSocket?.disconnect(); document.open(); document.write(html); document.close(); });
+      window.addEventListener('click', (e) => {
+        const link = e.target.closest?.('a[href]');
+        if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || link.dataset.phxLink === 'patch') return;
+        const href = link.getAttribute('href');
+        if (href.startsWith('#')) return;
+        const to = new URL(href, at.page);
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (to.origin === new URL(at.page).origin) go(to.pathname + to.search);
+      }, true);
+      const Real = window.RealWebSocket ??= window.WebSocket;
       window.WebSocket = class extends Real {
         constructor(url, protocols) {
           const query = new URLSearchParams(String(url).split('?')[1] || '');
           query.set('ticket', at.ticket);
           super(at.socket + '/_embed/live/websocket?' + query, protocols);
         }
-        send(data) { super.send(typeof data === 'string' ? data.replaceAll(location.href, at.page) : data) }
+        send(data) { super.send(typeof data === 'string' ? data.replaceAll('about:srcdoc', at.page).replaceAll('about://', at.http) : data) }
       };
     }
     """
