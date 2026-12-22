@@ -1,0 +1,158 @@
+defmodule ClientUtils.LiveEmbedTest do
+  use ExUnit.Case, async: false
+
+  import Plug.Conn
+  import Plug.Test
+
+  alias ClientUtils.LiveEmbed
+
+  defmodule Page do
+    @moduledoc false
+    use Phoenix.LiveView, layout: false
+    def mount(_params, session, socket), do: {:ok, assign(socket, who: session["who"])}
+    def render(assigns), do: ~H|<h1>Hello {@who}</h1><img src="/dot.svg" />|
+  end
+
+  defmodule Layout do
+    @moduledoc false
+    use Phoenix.Component
+
+    def root(assigns) do
+      ~H"""
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <link rel="stylesheet" href="/assets/app.css" />
+          <script defer src="/assets/app.js">
+          </script>
+        </head>
+        <body>{@inner_content}</body>
+      </html>
+      """
+    end
+  end
+
+  defmodule Router do
+    @moduledoc false
+    use Phoenix.Router
+    import Phoenix.LiveView.Router
+
+    pipeline :browser do
+      plug(:fetch_session)
+      plug(:who)
+      plug(:put_root_layout, html: {Layout, :root})
+    end
+
+    def who(conn, _opts), do: put_session(conn, :who, "Ada")
+
+    scope "/" do
+      pipe_through(:browser)
+      live("/hi", Page)
+    end
+  end
+
+  defmodule Endpoint do
+    @moduledoc false
+    use Phoenix.Endpoint, otp_app: :live_embed_test
+    @session [store: :cookie, key: "_embed_test", signing_salt: "x1234567", same_site: "Lax"]
+    socket("/live", Phoenix.LiveView.Socket,
+      websocket: [check_csrf: false, connect_info: [session: @session]]
+    )
+
+    plug(ClientUtils.LiveEmbed, otp_app: :live_embed_test)
+    plug(:assets)
+    plug(Plug.Session, @session)
+    plug(Router)
+
+    defp assets(%{request_path: "/assets/app.css"} = conn, _),
+      do: file(conn, "text/css", "b{color:red}")
+
+    defp assets(%{request_path: "/assets/app.js"} = conn, _),
+      do: file(conn, "text/javascript", "go('</script>')")
+
+    defp assets(%{request_path: "/dot.svg"} = conn, _), do: file(conn, "image/svg+xml", "<svg/>")
+    defp assets(%{request_path: "/secret.txt"} = conn, _), do: file(conn, "text/plain", "hush")
+    defp assets(conn, _), do: conn
+
+    defp file(conn, type, body),
+      do: conn |> put_resp_content_type(type) |> send_resp(200, body) |> halt()
+  end
+
+  setup do
+    Application.put_env(:live_embed_test, :deploy_key, "the-project-key")
+    Application.put_env(:live_embed_test, :live_embed, true)
+
+    Application.put_env(:live_embed_test, Endpoint,
+      secret_key_base: String.duplicate("s", 64),
+      live_view: [signing_salt: "abcdefgh"],
+      check_origin: ["https://its-own.example"]
+    )
+
+    start_supervised!(Endpoint)
+    :ok
+  end
+
+  defp get(path), do: Endpoint.call(conn(:get, path), [])
+  defp page(token), do: get("/_embed/page?" <> URI.encode_query(token: token))
+  defp ticket(html), do: Regex.run(~r/"ticket":"([^"]+)"/, html) |> List.last()
+
+  test "a page is one document: styles, images and app.js inline, and no cookie of its visitor's" do
+    conn = page(LiveEmbed.token("the-project-key", "/hi"))
+    assert conn.status == 200
+    assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+    html = conn.resp_body
+
+    assert html =~ "Hello Ada"
+    assert html =~ "<style>b{color:red}</style>"
+    assert html =~ "go('<\\/script>')"
+    assert html =~ "data:image/svg+xml"
+    refute html =~ "/assets/app"
+    refute html =~ "_embed_test="
+    assert get_resp_header(conn, "set-cookie") == []
+  end
+
+  test "its socket is taken with the ticket in place of the cookies, from a frame of no origin" do
+    ticket = ticket(page(LiveEmbed.token("the-project-key", "/hi")).resp_body)
+
+    connect = fn query ->
+      :get
+      |> conn("/_embed/live/websocket?" <> URI.encode_query(query))
+      |> Map.update!(:req_headers, &[{"host", "app.example"} | &1])
+      |> put_req_header("origin", "null")
+      |> put_req_header("connection", "upgrade")
+      |> put_req_header("upgrade", "websocket")
+      |> put_req_header("sec-websocket-version", "13")
+      |> put_req_header("sec-websocket-key", Base.encode64("0123456789abcdef"))
+      |> Endpoint.call([])
+    end
+
+    connect.(ticket: ticket, vsn: "2.0.0")
+    assert_received {_ref, :upgrade, {:websocket, state}}
+    assert inspect(state, limit: :infinity) =~ ~s("who" => "Ada")
+
+    assert connect.(ticket: "made-up", vsn: "2.0.0").status == 401
+    refute_received {_ref, :upgrade, _}
+  end
+
+  test "an image is given to who has the ticket, and nothing that is no image" do
+    ticket = ticket(page(LiveEmbed.token("the-project-key", "/hi")).resp_body)
+    image = &get("/_embed/image?" <> URI.encode_query(src: &1, ticket: &2))
+
+    assert image.("/dot.svg", ticket).resp_body =~ "data:image/svg+xml"
+    assert image.("/dot.svg", "made-up").status == 404
+    assert image.("/secret.txt", ticket).status == 404
+    assert image.("https://elsewhere.example/a.png", ticket).status == 404
+  end
+
+  test "without the project's key there is no page, and off it is not there at all" do
+    for token <- [nil, "x", LiveEmbed.token("another-key", "/hi")],
+        do: assert(get("/_embed/page?" <> URI.encode_query(token: token || "")).status == 401)
+
+    Application.put_env(:live_embed_test, :live_embed, false)
+
+    # The application answers as it does for any page it does not have.
+    assert_raise ArgumentError, ~r/no "404"/, fn ->
+      page(LiveEmbed.token("the-project-key", "/hi"))
+    end
+  end
+end
