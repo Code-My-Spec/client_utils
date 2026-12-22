@@ -12,7 +12,7 @@ defmodule ClientUtils.LiveEmbed do
 
   `GET /_embed/page?token=T` gives the page as one HTML document, its styles,
   images and `app.js` inline. `T` is `token/2`: signed with the project's
-  deploy key, it names the page and lasts a minute. The page is asked of the
+  deploy key, it names the page and lasts ten minutes. The page is asked of the
   application itself, in process, and the cookies it sets never leave: they go
   into the document as a ticket only this application can open. The page's
   LiveSocket is pointed at `/_embed/live/websocket`, where the ticket stands
@@ -26,7 +26,7 @@ defmodule ClientUtils.LiveEmbed do
   import Plug.Conn
 
   @salt "cms live embed"
-  @page_age 60
+  @page_age 600
   @ticket_age 8 * 60 * 60
 
   @doc "A token for the page at `path`, signed with the application's deploy key."
