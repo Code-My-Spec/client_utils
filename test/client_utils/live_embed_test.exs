@@ -111,6 +111,20 @@ defmodule ClientUtils.LiveEmbedTest do
     assert get_resp_header(conn, "set-cookie") == []
   end
 
+  test "behind a proxy, its socket is where the visitor is, not where the proxy's request came in" do
+    query = URI.encode_query(token: LiveEmbed.token("the-project-key", "/hi"))
+
+    html =
+      %{conn(:get, "/_embed/page?" <> query) | host: "app.example", port: 4000}
+      |> put_req_header("x-forwarded-proto", "https")
+      |> Endpoint.call([])
+      |> Map.fetch!(:resp_body)
+
+    assert html =~ ~s("socket":"wss://app.example")
+    assert html =~ ~s("page":"https://app.example/hi")
+    refute html =~ ":4000"
+  end
+
   test "its socket is taken with the ticket in place of the cookies, from a frame of no origin" do
     ticket = ticket(page(LiveEmbed.token("the-project-key", "/hi")).resp_body)
 

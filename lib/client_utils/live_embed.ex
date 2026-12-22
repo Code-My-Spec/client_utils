@@ -138,10 +138,15 @@ defmodule ClientUtils.LiveEmbed do
           tag =~ "stylesheet",
           do: ["<style>", asset(conn, href), "</style>"]
 
-    page = "#{conn.scheme}://#{conn.host}:#{conn.port}#{path}"
-    socket = "#{if conn.scheme == :https, do: "wss", else: "ws"}://#{conn.host}:#{conn.port}"
-    http = "#{conn.scheme}://#{conn.host}:#{conn.port}"
-    said = %{page: page, http: http, socket: socket, ticket: ticket}
+    {scheme, at} = address(conn)
+    socket = if scheme == "https", do: "wss", else: "ws"
+
+    said = %{
+      page: "#{scheme}://#{at}#{path}",
+      http: "#{scheme}://#{at}",
+      socket: "#{socket}://#{at}",
+      ticket: ticket
+    }
 
     html
     |> String.replace(~r{<script\b.*?</script>}s, "")
@@ -166,6 +171,15 @@ defmodule ClientUtils.LiveEmbed do
       IO.iodata_to_binary([script_tag(script || "", ~s( type="module")), "</body>"]),
       global: false
     )
+  end
+
+  # Where the visitor reached this application. Behind a proxy that ends the TLS, the connection itself is
+  # plain and on a port of the inside, and says neither.
+  defp address(conn) do
+    case get_req_header(conn, "x-forwarded-proto") do
+      [scheme | _] -> {scheme, conn.host}
+      [] -> {to_string(conn.scheme), "#{conn.host}:#{conn.port}"}
+    end
   end
 
   defp asset(conn, src), do: get(conn, src).resp_body
