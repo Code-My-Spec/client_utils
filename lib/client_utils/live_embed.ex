@@ -6,13 +6,15 @@ defmodule ClientUtils.LiveEmbed do
       # in the endpoint, before every other plug
       plug ClientUtils.LiveEmbed, otp_app: :my_app
 
-  Off unless the application says so, and never meant for production:
+  Off unless the application names the public key of who may ask for its
+  pages, and never meant for production. The key is no secret: it is kept in
+  the repository, so every copy of the application has it.
 
-      config :my_app, :live_embed, true
+      config :my_app, :live_embed, "the project's public key"
 
   `GET /_embed/page?token=T` gives the page as one HTML document, its styles,
-  images and `app.js` inline. `T` is `token/2`: signed with the project's
-  deploy key, it names the page and lasts ten minutes. The page is asked of the
+  images and `app.js` inline. `T` is `token/2`: signed with the private half
+  of that key, it names the page and lasts ten minutes. The page is asked of the
   application itself, in process, and the cookies it sets never leave: they go
   into the document as a ticket only this application can open. The page's
   LiveSocket is pointed at `/_embed/live/websocket`, where the ticket stands
@@ -35,23 +37,46 @@ defmodule ClientUtils.LiveEmbed do
   @ticket_age 8 * 60 * 60
 
   @doc """
-  A token for the page at `path`, signed with the application's deploy key, as
-  the user with the email `as` sees it, or, with none, a visitor not signed in.
+  A token for the page at `path`, signed with `seed`, 32 bytes only the signer
+  has, as the user with the email `as` sees it, or, with none, a visitor not
+  signed in.
   """
-  @spec token(String.t(), String.t(), String.t() | nil) :: String.t()
-  def token(deploy_key, "/" <> _ = path, as \\ nil),
-    do: Plug.Crypto.sign(pad(deploy_key), @salt, {path, as})
+  @spec token(<<_::256>>, String.t(), String.t() | nil) :: String.t()
+  def token(<<_::256>> = seed, "/" <> _ = path, as \\ nil) do
+    said = :erlang.term_to_binary({path, as, System.system_time(:second)})
+    signature = :crypto.sign(:eddsa, :none, @salt <> said, [seed, :ed25519])
+    Base.url_encode64(signature <> said, padding: false)
+  end
+
+  @doc "The public key of `seed`, for the application's `:live_embed`."
+  @spec public_key(<<_::256>>) :: String.t()
+  def public_key(<<_::256>> = seed) do
+    {key, _seed} = :crypto.generate_key(:eddsa, :ed25519, seed)
+    Base.url_encode64(key, padding: false)
+  end
+
+  defp verify(key, token) do
+    with {:ok, key} <- Base.url_decode64(key, padding: false),
+         {:ok, <<signature::binary-size(64), said::binary>>} <-
+           Base.url_decode64(token || "", padding: false),
+         true <- :crypto.verify(:eddsa, :none, @salt <> said, signature, [key, :ed25519]),
+         {path, as, at} = Plug.Crypto.non_executable_binary_to_term(said, [:safe]),
+         true <- System.system_time(:second) - at < @page_age do
+      {:ok, {path, as}}
+    else
+      _refused -> {:error, :invalid}
+    end
+  end
 
   @impl true
   def init(opts), do: Keyword.fetch!(opts, :otp_app)
 
   @impl true
   def call(%{path_info: ["_embed" | rest]} = conn, otp_app) do
-    key = Application.get_env(otp_app, :deploy_key)
-
-    if Application.get_env(otp_app, :live_embed, false) and is_binary(key) and key != "",
-      do: conn |> fetch_query_params() |> embed(rest, key) |> halt(),
-      else: conn
+    case Application.get_env(otp_app, :live_embed) do
+      <<_, _::binary>> = key -> conn |> fetch_query_params() |> embed(rest, key) |> halt()
+      _off -> conn
+    end
   end
 
   def call(conn, _otp_app), do: conn
@@ -60,8 +85,7 @@ defmodule ClientUtils.LiveEmbed do
   defp embed(conn, ["page"], key) do
     conn = put_resp_header(conn, "access-control-allow-origin", "*")
 
-    with {:error, _} <-
-           Plug.Crypto.verify(pad(key), @salt, conn.query_params["token"], max_age: @page_age),
+    with {:error, _} <- verify(key, conn.query_params["token"]),
          {:error, _} <- opened(conn) do
       send_resp(conn, 401, "")
     else
@@ -295,7 +319,4 @@ defmodule ClientUtils.LiveEmbed do
   end
 
   defp secret(conn), do: conn.secret_key_base
-
-  # Plug.Crypto wants 20 bytes of secret at least; a short key is stretched, never padded with what is known.
-  defp pad(key), do: :crypto.hash(:sha256, key) |> Base.encode16()
 end

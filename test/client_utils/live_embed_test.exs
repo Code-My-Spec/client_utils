@@ -6,6 +6,8 @@ defmodule ClientUtils.LiveEmbedTest do
 
   alias ClientUtils.LiveEmbed
 
+  @seed String.duplicate("s", 32)
+
   defmodule Page do
     @moduledoc false
     use Phoenix.LiveView, layout: false
@@ -95,8 +97,7 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   setup do
-    Application.put_env(:live_embed_test, :deploy_key, "the-project-key")
-    Application.put_env(:live_embed_test, :live_embed, true)
+    Application.put_env(:live_embed_test, :live_embed, LiveEmbed.public_key(@seed))
 
     Application.put_env(:live_embed_test, Endpoint,
       secret_key_base: String.duplicate("s", 64),
@@ -108,13 +109,21 @@ defmodule ClientUtils.LiveEmbedTest do
     :ok
   end
 
+  # A token made `ago` seconds from now.
+  defp signed(seed, ago) do
+    said = :erlang.term_to_binary({"/hi", nil, System.system_time(:second) + ago})
+    signature = :crypto.sign(:eddsa, :none, "cms live embed" <> said, [seed, :ed25519])
+    Base.url_encode64(signature <> said, padding: false)
+  end
+
   defp get(path), do: Endpoint.call(conn(:get, path), [])
   defp page(token), do: get("/_embed/page?" <> URI.encode_query(token: token))
   defp ticket(html), do: Regex.run(~r/"ticket":"([^"]+)"/, html) |> List.last()
 
   test "a page is one document: styles, images and app.js inline, and no cookie of its visitor's" do
-    conn = page(LiveEmbed.token("the-project-key", "/hi"))
+    conn = page(LiveEmbed.token(@seed, "/hi"))
     assert conn.status == 200
+    assert page(signed(@seed, -590)).status == 200
     assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
     html = conn.resp_body
 
@@ -129,7 +138,7 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   test "behind a proxy, its socket is where the visitor is, not where the proxy's request came in" do
-    query = URI.encode_query(token: LiveEmbed.token("the-project-key", "/hi"))
+    query = URI.encode_query(token: LiveEmbed.token(@seed, "/hi"))
 
     html =
       %{conn(:get, "/_embed/page?" <> query) | host: "app.example", port: 4000}
@@ -143,7 +152,7 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   test "its socket is taken with the ticket in place of the cookies, from a frame of no origin" do
-    ticket = ticket(page(LiveEmbed.token("the-project-key", "/hi")).resp_body)
+    ticket = ticket(page(LiveEmbed.token(@seed, "/hi")).resp_body)
 
     connect = fn query ->
       :get
@@ -166,7 +175,7 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   test "a page is seen as whoever the token names, and so is the page a link of it opens" do
-    named = &page(LiveEmbed.token("the-project-key", &1, &2))
+    named = &page(LiveEmbed.token(@seed, &1, &2))
     html = named.("/hi", "grace@example.com").resp_body
     assert html =~ "Hello Grace"
 
@@ -184,7 +193,7 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   test "an image is given to who has the ticket, and nothing that is no image" do
-    ticket = ticket(page(LiveEmbed.token("the-project-key", "/hi")).resp_body)
+    ticket = ticket(page(LiveEmbed.token(@seed, "/hi")).resp_body)
     image = &get("/_embed/image?" <> URI.encode_query(src: &1, ticket: &2))
 
     assert image.("/dot.svg", ticket).resp_body =~ "data:image/svg+xml"
@@ -194,14 +203,29 @@ defmodule ClientUtils.LiveEmbedTest do
   end
 
   test "without the project's key there is no page, and off it is not there at all" do
-    for token <- [nil, "x", LiveEmbed.token("another-key", "/hi")],
+    <<signature::binary-size(64), _::binary>> =
+      Base.url_decode64!(LiveEmbed.token(@seed, "/hi"), padding: false)
+
+    another = :erlang.term_to_binary({"/there", nil, System.system_time(:second)})
+    changed = Base.url_encode64(signature <> another, padding: false)
+    # The public key is no secret, and signs nothing.
+    public = Base.url_decode64!(LiveEmbed.public_key(@seed), padding: false)
+
+    for token <- [
+          nil,
+          "x",
+          changed,
+          signed(@seed, -601),
+          LiveEmbed.token(public, "/hi"),
+          LiveEmbed.token(String.duplicate("a", 32), "/hi")
+        ],
         do: assert(get("/_embed/page?" <> URI.encode_query(token: token || "")).status == 401)
 
     Application.put_env(:live_embed_test, :live_embed, false)
 
     # The application answers as it does for any page it does not have.
     assert_raise ArgumentError, ~r/no "404"/, fn ->
-      page(LiveEmbed.token("the-project-key", "/hi"))
+      page(LiveEmbed.token(@seed, "/hi"))
     end
   end
 end
