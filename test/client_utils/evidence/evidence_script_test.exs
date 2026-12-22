@@ -486,6 +486,43 @@ defmodule ClientUtils.Evidence.EvidenceScriptTest do
              {"pass", "MathTest test adds numbers"},
              {"pass", "MathTest test adds wrong"}
            ]
+
+    # One stopped from outside exits 0 all the same: it has not passed, nor has the retry that finds nothing to run.
+    File.write!(Path.join(ctx.repo, "test/math_test.exs"), """
+    defmodule MathTest do
+      use ExUnit.Case
+      test "a", do: :ok
+
+      test "b" do
+        System.cmd("kill", ["-TERM", System.pid()])
+        Process.sleep(10_000)
+      end
+    end
+    """)
+
+    File.rm_rf!(ctx.out)
+    {out, status} = mix_test.()
+    assert status == 1, out
+    assert out =~ "stopped before its end"
+    {_guid, run} = only_run(ctx.out)
+    assert Enum.any?(run["results"], &(&1["level"] == "error"))
+
+    File.write!(Path.join(ctx.repo, "test/math_test.exs"), @math_test)
+    File.rm_rf!(Path.join(ctx.repo, "_build"))
+
+    assert {out, 1} =
+             System.cmd("elixir", [@script | args ++ ["--failed"]],
+               cd: ctx.repo,
+               env: env,
+               stderr_to_stdout: true
+             )
+
+    assert out =~ "There are no tests to run"
+
+    # A project with no tests yet has nothing to fail.
+    File.rm!(Path.join(ctx.repo, "test/math_test.exs"))
+    {out, status} = mix_test.()
+    assert status == 0, out
   end
 
   test "evidence-writer-records-every-test: criterion 2 run mode no longer parses mix test output",

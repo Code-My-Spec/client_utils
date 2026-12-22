@@ -70,6 +70,8 @@ defmodule ClientUtils.Evidence.JourneyEvidenceTest do
     assert Enum.sort(tags) == [~w(journey:walk stage:ends), ~w(journey:walk stage:starts)]
 
     # ghost.yml has no walk: recorded, not built, so coverage passes with it there.
+    # An empty report, as a run stopped while it wrote leaves, is no report.
+    File.write!(Path.join(dir, ".code_my_spec/evidence/empty.ctrf.json"), "")
     assert {out, 0} = coverage(dir)
     assert results(out) == []
 

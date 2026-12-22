@@ -42,8 +42,7 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
 
   defp results do
     ctrf =
-      ".code_my_spec/evidence/*.ctrf.json"
-      |> Path.wildcard()
+      reports()
       |> Enum.filter(&walk?/1)
       |> Enum.max_by(&File.stat!(&1).mtime, fn ->
         Mix.raise("no CTRF report holds a journey test")
@@ -106,7 +105,7 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
     tree = CTRFFormatter.tested_tree()
 
     passed =
-      for path <- Path.wildcard(".code_my_spec/evidence/*.ctrf.json"),
+      for path <- reports(),
           results = JSON.decode!(File.read!(path))["results"],
           results["environment"]["extra"]["codemyspec.tree"] in [nil, tree],
           %{"status" => "passed"} = t <- results["tests"],
@@ -144,6 +143,13 @@ defmodule Mix.Tasks.ClientUtils.JourneyCoverage do
       []
     end
   end
+
+  # A run stopped while it wrote leaves an empty file, which reports nothing.
+  defp reports,
+    do:
+      ".code_my_spec/evidence/*.ctrf.json"
+      |> Path.wildcard()
+      |> Enum.reject(&(File.stat!(&1).size == 0))
 
   defp tests(path), do: JSON.decode!(File.read!(path))["results"]["tests"]
 

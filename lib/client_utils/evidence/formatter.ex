@@ -30,9 +30,11 @@ defmodule ClientUtils.Evidence.Formatter do
   def handle_cast({:test_finished, test}, tests), do: {:noreply, [test | tests]}
 
   def handle_cast({:suite_finished, _times}, tests) do
-    case System.get_env("EVIDENCE_EXUNIT_SARIF") do
-      blank when blank in [nil, ""] -> :ok
-      path -> write!(path, tests |> Enum.reverse() |> Enum.flat_map(&result/1))
+    case {:init.get_status(), System.get_env("EVIDENCE_EXUNIT_SARIF")} do
+      # Told to stop, the suite can still say it finished, short: no results is what says it did not.
+      {{:stopping, _}, _} -> :ok
+      {_, blank} when blank in [nil, ""] -> :ok
+      {_, path} -> write!(path, tests |> Enum.reverse() |> Enum.flat_map(&result/1))
     end
 
     {:noreply, tests}

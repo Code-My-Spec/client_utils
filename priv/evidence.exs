@@ -226,6 +226,7 @@ defmodule Evidence do
       )
 
     ended = now()
+    {out, status} = cut_short(args, tests, out, status)
     results = test_results(tests, out, status) || results(out, status)
     File.rm(tests)
 
@@ -242,6 +243,23 @@ defmodule Evidence do
     write!(dir, guid, [run])
     System.halt(status)
   end
+
+  # A test run told to stop (SIGTERM) shuts down and exits 0, having run some of its tests, and the
+  # `--failed` run after it finds none to run and exits 0 too. A run with the formatter that leaves no
+  # results did not pass, unless the project has no tests at all.
+  # Seen live: something else on the machine stopped every BEAM, and two works landed on cut-off runs.
+  defp cut_short(args, tests, out, 0) do
+    if "ClientUtils.Evidence.Formatter" in args and not File.exists?(tests) and
+         ("--failed" in args or not (out =~ "There are no tests to run")) do
+      why = "\nThe test run left no results: it was stopped before its end, so it has not passed.\n"
+      IO.write(:stderr, why)
+      {out <> why, 1}
+    else
+      {out, 0}
+    end
+  end
+
+  defp cut_short(_args, _tests, out, status), do: {out, status}
 
   defp stamp(analyzer, file, command, args) do
     dir = Path.join(File.cwd!(), @evidence)
