@@ -49,7 +49,7 @@ defmodule ClientUtils.CiJustTest do
 
   test "certify runs the tests and the walks that are touched in one command, from what new-line wrote down" do
     assert List.last(recipe("new-line")) =~ "mix test --stale --exclude test"
-    assert [run] = Enum.filter(recipe("certify"), &(&1 =~ "--stale"))
+    assert [run] = Enum.filter(recipe("certify"), &(&1 =~ "}} --stale"))
     assert run =~ "--seed 0 --include journey"
   end
 
