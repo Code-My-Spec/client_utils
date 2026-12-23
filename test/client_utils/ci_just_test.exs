@@ -47,6 +47,14 @@ defmodule ClientUtils.CiJustTest do
     assert index(recipe("certify"), "just static")
   end
 
+  test "certify runs the tests and the walks that are touched in one command, from what new-line wrote down" do
+    assert ["MIX_ENV=test mix test --stale --exclude test"] =
+             recipe("new-line") |> Enum.take(-1) |> Enum.map(&String.trim/1)
+
+    assert [run] = Enum.filter(recipe("certify"), &(&1 =~ "--stale"))
+    assert run =~ "--seed 0 --include journey"
+  end
+
   @tag :tmp_dir
   test "static fails on two migrations at one version in a folder", %{tmp_dir: dir} do
     script = Path.expand("priv/migration_versions.sh")
@@ -63,7 +71,7 @@ defmodule ClientUtils.CiJustTest do
   end
 
   test "ci, retry and static never drive a browser" do
-    for name <- ~w(ci retry static), line <- recipe(name) do
+    for name <- ~w(ci retry static certify), line <- recipe(name) do
       refute line =~ ~r/CMS_E2E|CMS_JOURNEY_SLIDES_DIR|playwright|npm ci/, "#{name}: #{line}"
     end
   end

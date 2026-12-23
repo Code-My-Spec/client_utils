@@ -519,6 +519,23 @@ defmodule ClientUtils.Evidence.EvidenceScriptTest do
 
     assert out =~ "There are no tests to run"
 
+    # `--stale` that finds nothing touched has passed: written down first, no test run, as `new-line` does.
+    assert {_, 0} =
+             System.cmd("mix", ["test", "--stale", "--exclude", "test"],
+               cd: ctx.repo,
+               env: env,
+               stderr_to_stdout: true
+             )
+
+    assert {out, 0} =
+             System.cmd("elixir", [@script | args ++ ["--stale"]],
+               cd: ctx.repo,
+               env: env,
+               stderr_to_stdout: true
+             )
+
+    assert out =~ "No stale tests"
+
     # A project with no tests yet has nothing to fail.
     File.rm!(Path.join(ctx.repo, "test/math_test.exs"))
     {out, status} = mix_test.()

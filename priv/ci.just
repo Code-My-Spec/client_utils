@@ -1,4 +1,4 @@
-# The CI recipes: static, certify, ci, retry, journey-coverage. A project's justfile
+# The CI recipes: static, new-line, certify, ci, retry, journey-coverage. A project's justfile
 # takes them with
 #
 #     set allow-duplicate-recipes
@@ -68,9 +68,29 @@ enforce:
 latch kind id:
     mix client_utils.enforcer latch {{kind}} {{id}}
 
-# The loop's certify, for a project without loop.just: the static checks.
+# A line takes up new work: the loop runs this once for each work, after copy-setup, while the copy is main and
+# nothing else. It runs no test. It writes down what each one uses, main being green, so that `certify` runs only
+# those the work can have changed. Never in copy-setup, which also runs when main is merged into work half done:
+# that would pass it untested.
+new-line:
+    MIX_ENV=test mix test --stale --exclude test
+
+# The loop's certify, for a project without loop.just: the static checks, then every test and journey walk that what
+# changed since the last green run can reach, without a browser. The full `ci` runs them all, and is what finds what
+# `--stale` cannot see: a file a test reads without saying so.
+# One command for tests and walks: each `--stale` run writes down that all is well, so a second would find nothing to do.
+# `--seed 0` keeps a walk's stages in order. A red run is run once more, whole: a walk's stage starts from the one before.
+#
+# static, then the tests and journeys the change can reach.
 certify *_loop_dir:
-    @just static
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export EVIDENCE_CORRELATION="${EVIDENCE_CORRELATION:-$(uuidgen | tr 'A-Z' 'a-z')}"
+    just static
+    MIX_ENV=test mix ecto.create --quiet
+    MIX_ENV=test mix ecto.migrate
+    touched() { MIX_ENV=test {{evidence}} run exunit -- {{exunit}} --stale --seed 0 --include journey; }
+    touched || touched
 
 # A project's own ci checks, run after static.
 ci-extra:
