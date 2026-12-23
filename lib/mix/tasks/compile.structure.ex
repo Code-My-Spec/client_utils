@@ -60,10 +60,7 @@ defmodule Mix.Tasks.Compile.Structure do
   end
 
   @doc false
-  def trace({:on_module, _bytecode, _ignore}, env) do
-    :ets.insert(@table, {env.module, :compiled})
-    :ok
-  end
+  def trace({:on_module, _bytecode, _ignore}, env), do: keep({env.module, :compiled})
 
   def trace({type, meta, to, _name, _arity}, env)
       when type in [:remote_function, :remote_macro, :imported_function, :imported_macro],
@@ -76,11 +73,13 @@ defmodule Mix.Tasks.Compile.Structure do
   defp record(%{module: nil}, _to, _meta, _type), do: :ok
   defp record(%{module: same}, same, _meta, _type), do: :ok
 
-  defp record(env, to, meta, type) do
-    if :ets.whereis(@table) != :undefined do
-      :ets.insert(@table, {env.module, {to, env.file, Keyword.get(meta, :line, env.line), type}})
-    end
+  defp record(env, to, meta, type),
+    do: keep({env.module, {to, env.file, Keyword.get(meta, :line, env.line), type}})
 
+  # The table goes with the process that ran this compiler, and the tracer stays. Seen live: a running app that
+  # reloads its code, which runs `:elixir` alone, then refused every edit.
+  defp keep(entry) do
+    if :ets.whereis(@table) != :undefined, do: :ets.insert(@table, entry)
     :ok
   end
 

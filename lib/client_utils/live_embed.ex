@@ -25,6 +25,9 @@ defmodule ClientUtils.LiveEmbed do
   to another page of the application opens it in the same frame, as the same
   visitor.
 
+  Where the application reloads its code, in development, the page shown follows
+  every edit: it is asked for again when `Phoenix.LiveReloader` says a file changed.
+
   Whoever has the document has the page as the visitor it was made for, until
   the ticket runs out.
   """
@@ -107,29 +110,46 @@ defmodule ClientUtils.LiveEmbed do
     end
   end
 
+  # Phoenix's own live reload, where the application has it: it says that a file changed, and nothing else is asked of it.
+  defp embed(conn, ["reload", "websocket"], _key) do
+    with {:ok, _cookies} <- opened(conn),
+         true <- reloads?(conn) do
+      path = ["phoenix", "live_reload", "socket", "websocket"]
+      socket(conn, path, "")
+    else
+      _ -> send_resp(conn, 404, "")
+    end
+  end
+
   # The ticket stands for the cookies. The frame's origin is opaque, so it is the ticket that says who may connect.
   defp embed(conn, ["live", "websocket"], _key) do
     case opened(conn) do
-      {:ok, cookies} ->
-        endpoint = conn.private.phoenix_endpoint
-
-        conn
-        |> delete_req_header("origin")
-        |> put_req_header("cookie", cookies)
-        |> Map.merge(%{
-          path_info: ["live", "websocket"],
-          request_path: "/live/websocket",
-          cookies: %Plug.Conn.Unfetched{aspect: :cookies},
-          req_cookies: %Plug.Conn.Unfetched{aspect: :cookies}
-        })
-        |> endpoint.socket_dispatch([])
-
-      {:error, _reason} ->
-        send_resp(conn, 401, "")
+      {:ok, cookies} -> socket(conn, ["live", "websocket"], cookies)
+      {:error, _reason} -> send_resp(conn, 401, "")
     end
   end
 
   defp embed(conn, _rest, _key), do: send_resp(conn, 404, "")
+
+  defp socket(conn, path, cookies) do
+    endpoint = conn.private.phoenix_endpoint
+
+    conn
+    |> delete_req_header("origin")
+    |> put_req_header("cookie", cookies)
+    |> Map.merge(%{
+      path_info: path,
+      request_path: "/" <> Enum.join(path, "/"),
+      cookies: %Plug.Conn.Unfetched{aspect: :cookies},
+      req_cookies: %Plug.Conn.Unfetched{aspect: :cookies}
+    })
+    |> endpoint.socket_dispatch([])
+  end
+
+  defp reloads?(conn) do
+    endpoint = conn.private.phoenix_endpoint
+    endpoint.config(:code_reloader) == true and endpoint.config(:live_reload) != nil
+  end
 
   defp opened(conn) do
     ticket = conn.query_params["ticket"]
@@ -206,13 +226,16 @@ defmodule ClientUtils.LiveEmbed do
       page: "#{scheme}://#{at}#{path}",
       http: "#{scheme}://#{at}",
       socket: "#{socket}://#{at}",
-      ticket: ticket
+      ticket: ticket,
+      reloads: reloads?(conn)
     }
 
     html
     |> String.replace(~r{<script\b.*?</script>}s, "")
     |> String.replace(~r{<link\b[^>]*>}, "")
     |> String.replace(~r{<meta\b[^>]*http-equiv[^>]*>}i, "")
+    # Phoenix's own reloader comes in a frame, which would load the whole address again.
+    |> String.replace(~r{<iframe\b[^>]*/phoenix/live_reload/[^>]*>\s*</iframe>}, "")
     |> then(
       &Regex.replace(~r{(<img\b[^>]*\bsrc=")(/[^"]+)(")}, &1, fn _, a, src, b ->
         a <> data(conn, src) <> b
@@ -295,7 +318,7 @@ defmodule ClientUtils.LiveEmbed do
       // take the frame off to an address it may not load.
       const note = (words) => { const p = document.createElement('p'); p.textContent = words; p.setAttribute('role', 'status'); p.style = 'position:fixed;bottom:12px;left:12px;right:12px;z-index:99999;margin:0;padding:10px 14px;border-radius:8px;background:#222;color:#fff;font:14px system-ui'; document.body.append(p); setTimeout(() => p.remove(), 6000); };
       const go = (path) => fetch(at.http + '/_embed/page?' + new URLSearchParams({ path, ticket: at.ticket }))
-        .then(async (r) => { const html = await r.text(); if (!r.ok) return note(html); window.liveSocket?.disconnect(); document.open(); document.write(html); document.close(); });
+        .then(async (r) => { const html = await r.text(); if (!r.ok) return note(html); const y = scrollY; window.liveSocket?.disconnect(); document.open(); document.write(html); document.close(); scrollTo(0, y); });
       window.addEventListener('click', (e) => {
         const link = e.target.closest?.('a[href]');
         if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || link.dataset.phxLink === 'patch') return;
@@ -306,6 +329,16 @@ defmodule ClientUtils.LiveEmbed do
         if (to.origin === new URL(at.page).origin) go(to.pathname + to.search);
       }, true);
       const Real = window.RealWebSocket ??= window.WebSocket;
+      // One watch a frame, whichever page it shows. An edit saves several files: they are one change.
+      const watch = () => {
+        const ws = window.edits = new Real(at.socket + '/_embed/reload/websocket?' + new URLSearchParams({ vsn: '2.0.0', ticket: at.ticket }));
+        const beat = setInterval(() => ws.readyState === 1 && ws.send('[null,"0","phoenix","heartbeat",{}]'), 30000);
+        ws.onopen = () => ws.send('["1","1","phoenix:live_reload","phx_join",{}]');
+        ws.onmessage = (e) => { if (JSON.parse(e.data)[3] === 'assets_change') { clearTimeout(window.edited); window.edited = setTimeout(() => { const page = new URL(at.page); go(page.pathname + page.search); }, 300); } };
+        ws.onclose = () => { clearInterval(beat); if (window.edits === ws) setTimeout(() => window.edits === ws && watch(), 3000); };
+      };
+      const before = window.edits; window.edits = null; before?.close();
+      if (at.reloads) watch();
       window.WebSocket = class extends Real {
         constructor(url, protocols) {
           const query = new URLSearchParams(String(url).split('?')[1] || '');

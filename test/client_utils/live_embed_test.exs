@@ -174,6 +174,13 @@ defmodule ClientUtils.LiveEmbedTest do
     refute_received {_ref, :upgrade, _}
   end
 
+  test "a page follows edits only where the application reloads its code, and to who has the ticket" do
+    html = page(LiveEmbed.token(@seed, "/hi")).resp_body
+    assert html =~ ~s("reloads":false)
+    assert get("/_embed/reload/websocket?" <> URI.encode_query(ticket: ticket(html))).status == 404
+    assert get("/_embed/reload/websocket?ticket=made-up").status == 404
+  end
+
   test "a page is seen as whoever the token names, and so is the page a link of it opens" do
     named = &page(LiveEmbed.token(@seed, &1, &2))
     html = named.("/hi", "grace@example.com").resp_body

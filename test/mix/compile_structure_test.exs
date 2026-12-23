@@ -36,4 +36,11 @@ defmodule Mix.Tasks.Compile.StructureTest do
 
     assert :ets.tab2list(@table) == []
   end
+
+  test "code compiled when nothing is kept, as a running app reloading it, compiles all the same" do
+    :ets.delete(@table)
+    env = %{__ENV__ | module: App.Billing}
+    assert Recorder.trace({:remote_function, [line: 7], App.Accounts, :get, 1}, env) == :ok
+    assert Recorder.trace({:on_module, <<>>, :none}, env) == :ok
+  end
 end
