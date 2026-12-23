@@ -68,11 +68,20 @@ enforce:
 latch kind id:
     mix client_utils.enforcer latch {{kind}} {{id}}
 
-# A line takes up new work: the loop runs this once for each work, after copy-setup, while the copy is main and
-# nothing else. It runs no test. It writes down what each one uses, main being green, so that `certify` runs only
-# those the work can have changed. Never in copy-setup, which also runs when main is merged into work half done:
-# that would pass it untested.
-new-line:
+# Opens a line: a work tree of main at `dir`, ready to work in, with its dependencies and its test database. The loop
+# runs it once for each line it has, in the main copy; each work is then a branch in that tree.
+# Its last command runs no test: it writes down what each one uses, main being green, so that the first `certify` there
+# runs only those a work can have changed. Never in copy-setup, which also runs when main is merged into work half
+# done: that would pass it untested.
+#
+# A line's work tree at `dir`, ready to work in.
+new-line dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    here="$(git rev-parse --show-prefix)"
+    git worktree add --detach {{quote(dir)}}
+    cd {{quote(dir)}}/"$here"
+    just copy-setup
     MIX_ENV=test mix test --stale --exclude test
 
 # The loop's certify, for a project without loop.just: the static checks, then every test and journey walk that what
