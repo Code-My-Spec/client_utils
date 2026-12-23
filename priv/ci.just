@@ -85,8 +85,8 @@ new-line dir:
     MIX_ENV=test mix test --stale --exclude test
 
 # The loop's certify, for a project without loop.just: the static checks, then every test and journey walk that what
-# changed since the last green run can reach, without a browser. The full `ci` runs them all, and is what finds what
-# `--stale` cannot see: a file a test reads without saying so.
+# changed since the last green run can reach, without a browser. `--stale` sees Elixir modules and test files alone: a
+# work that changes anything else but its papers (a script, an asset, a migration, a fixture) runs them all.
 # One command for tests and walks: each `--stale` run writes down that all is well, so a second would find nothing to do.
 # `--seed 0` keeps a walk's stages in order. A red run is run once more, whole: a walk's stage starts from the one before.
 #
@@ -98,7 +98,10 @@ certify *_loop_dir:
     just static
     MIX_ENV=test mix ecto.create --quiet
     MIX_ENV=test mix ecto.migrate
-    touched() { MIX_ENV=test {{evidence}} run exunit -- {{exunit}} --stale --seed 0 --include journey; }
+    main="$(git -C "$(git worktree list --porcelain | sed -n '1s/^worktree //p')" rev-parse HEAD)"
+    unseen="$(git diff --relative --name-only "$(git merge-base "$main" HEAD)" | grep -vE '^lib/.*\.(ex|heex)$|^test/.*_test\.exs$|^test/support/.*\.ex$|^\.code_my_spec/' || true)"
+    [ -z "$unseen" ] || echo "--stale does not see these, so every test runs: ${unseen//$'\n'/, }"
+    touched() { MIX_ENV=test {{evidence}} run exunit -- {{exunit}} --stale ${unseen:+--force} --seed 0 --include journey; }
     touched || touched
 
 # A project's own ci checks, run after static.
