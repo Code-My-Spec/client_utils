@@ -282,6 +282,7 @@ defmodule Evidence do
       case tool_sarif(out) do
         {:ok, %{"runs" => [%{} = run | others]}} ->
           run = Map.update(run, "tool", %{"driver" => driver(analyzer)}, &named(&1, analyzer))
+          if status != 0, do: say_findings(run["results"])
           {blocked(run, status, file), others}
 
         other ->
@@ -300,6 +301,26 @@ defmodule Evidence do
     write!(dir, guid, [stamp_run(run, guid, command, args, status, started, ended) | others])
     System.halt(status)
   end
+
+  # The tool's own words are in the file alone. Seen live: a red credo showed only compile warnings on the terminal, and
+  # an agent chased those for hours while twelve findings lay in the file.
+  defp say_findings(results) when is_list(results) do
+    for %{"ruleId" => rule, "message" => %{"text" => text}} = result <- results do
+      where =
+        case result do
+          %{"locations" => [%{"physicalLocation" => %{"artifactLocation" => %{"uri" => uri}} = at} | _]} ->
+            line = at["region"]["startLine"]
+            if line, do: "#{uri}:#{line}", else: uri
+
+          _ ->
+            "(no place given)"
+        end
+
+      IO.puts(:stderr, "#{where} #{rule}: #{text}")
+    end
+  end
+
+  defp say_findings(_), do: :ok
 
   # Whatever a tool printed before its JSON (a compile line) is not SARIF.
   defp tool_sarif(out) do

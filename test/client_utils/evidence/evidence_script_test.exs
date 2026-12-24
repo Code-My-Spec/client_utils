@@ -323,6 +323,21 @@ defmodule ClientUtils.Evidence.EvidenceScriptTest do
     {code, raw}
   end
 
+  test "stamp says each finding of a tool that failed, and nothing of one that did not", ctx do
+    fixture = Path.join(ctx.root, "credo_fixture.out")
+    File.write!(fixture, @credo_sarif_escaped)
+    raw = Path.join(ctx.root, "credo_stdout.sarif")
+    command = ["stamp", "credo", raw, "--", "fake-credo"]
+
+    tool!(ctx, "fake-credo", "#!/bin/sh\ncat '#{fixture}'\nexit 1\n")
+    assert {said, 1} = evidence(ctx, command)
+    assert said =~ "lib/a.ex:7 EX1001: Avoid this"
+
+    tool!(ctx, "fake-credo", "#!/bin/sh\ncat '#{fixture}'\nexit 0\n")
+    assert {said, 0} = evidence(ctx, command)
+    refute said =~ "EX1001"
+  end
+
   test "credo-output-hides-blockers: criterion 2 credo SARIF with a non-ASCII message parses and keeps its blocking finding",
        ctx do
     assert {1, _raw} = stamp_credo(ctx, @credo_sarif_escaped, 1)
