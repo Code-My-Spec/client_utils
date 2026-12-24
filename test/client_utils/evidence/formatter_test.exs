@@ -88,6 +88,34 @@ defmodule ClientUtils.Evidence.FormatterTest do
     assert tree == git!(ctx.repo, ["rev-parse", "HEAD^{tree}"])
   end
 
+  test "its CPU is the system's count of the run, what the kernel did for it too", ctx do
+    File.write!(Path.join(ctx.repo, "test/math_test.exs"), """
+    defmodule MathTest do
+      use ExUnit.Case
+
+      test "works itself and has the kernel work" do
+        Enum.reduce(1..40_000_000, 0, &+/2)
+        for _ <- 1..20_000, do: File.stat!("mix.exs")
+        {out, 0} = System.cmd("ps", ["-o", "time=", "-p", System.pid()])
+        File.write!("cpu", out)
+      end
+    end
+    """)
+
+    {0, [run]} = mix_test(ctx.repo, [], "agent/fix/pay")
+    [call] = run["invocations"]
+
+    said =
+      for part <-
+            ctx.repo |> Path.join("cpu") |> File.read!() |> String.trim() |> String.split(":"),
+          reduce: 0.0 do
+        sum -> sum * 60 + elem(Float.parse(part), 0)
+      end
+
+    # Looked at a moment apart; Linux's ps counts whole seconds.
+    assert_in_delta call["properties"]["cpuSeconds"], said, 1.1
+  end
+
   test "uncommitted work is said to be no tree of git's, and a person's run leaves nothing",
        ctx do
     assert {2, []} = mix_test(ctx.repo, [], nil)

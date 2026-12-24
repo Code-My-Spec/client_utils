@@ -61,7 +61,6 @@ defmodule ClientUtils.Evidence.Formatter do
 
   defp whole(context, results) do
     {wall, _} = :erlang.statistics(:wall_clock)
-    {cpu, _} = :erlang.statistics(:runtime)
     now = DateTime.utc_now()
     failed = Enum.any?(results, &(&1["kind"] == "fail"))
     guid = uuid()
@@ -83,10 +82,28 @@ defmodule ClientUtils.Evidence.Formatter do
           "endTimeUtc" => DateTime.to_iso8601(now),
           "exitCode" => if(failed, do: 2, else: 0),
           "executionSuccessful" => not failed,
-          "properties" => %{"cpuSeconds" => cpu / 1000}
+          "properties" => %{"cpuSeconds" => cpu()}
         }
       ]
     })
+  end
+
+  # Asked of the system: the BEAM's own count leaves out what the kernel did for it, a seventh to near half of a test run.
+  defp cpu do
+    case File.read("/proc/self/stat") do
+      {:ok, stat} ->
+        # After the name, which may hold spaces: utime and stime are the 12th and 13th, in hundredths.
+        fields = stat |> String.split(") ") |> List.last() |> String.split()
+        (String.to_integer(Enum.at(fields, 11)) + String.to_integer(Enum.at(fields, 12))) / 100
+
+      _ ->
+        {time, 0} = System.cmd("ps", ["-o", "time=", "-p", System.pid()])
+
+        # [hours:]minutes:seconds.hundredths
+        for part <- String.split(String.trim(time), ":"), reduce: 0.0 do
+          sum -> sum * 60 + elem(Float.parse(part), 0)
+        end
+    end
   end
 
   # What was tested is a tree of git's only when nothing is uncommitted; all zeros says it is none.
