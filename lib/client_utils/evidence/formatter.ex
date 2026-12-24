@@ -5,8 +5,7 @@
 #
 # The CLI formatter beside it keeps the console output. When the suite finishes
 # this writes a SARIF 2.1.0 file to $EVIDENCE_EXUNIT_SARIF (the writer sets it,
-# and folds these results into the one file it writes; unset, nothing is
-# written). One result per test that ran:
+# and folds these results into the one file it writes). One result per test that ran:
 #
 #   kind "pass", level "none"   a passing test
 #   kind "fail", level "error"  a failing test, or one its module's setup_all
@@ -15,6 +14,14 @@
 #
 # ruleId is the test's module and name, "MathTest test adds numbers". Skipped
 # and excluded tests did not run and are not results.
+#
+# With no writer around it, a run under $EVIDENCE_CONTEXT (the line sets it for an agent: agent/<step>/<work>) leaves
+# the whole file itself, .code_my_spec/evidence/<guid>.sarif: its command, start, end and the BEAM's seconds of CPU
+# beside the results. So every `mix test` an agent gives is measured, in the background too, once the app says
+#
+#   config :ex_unit, formatters: [ExUnit.CLIFormatter, ClientUtils.Evidence.Formatter]
+#
+# A run that is killed leaves none. Run by a person, with no context, nothing is written.
 #
 # It uses nothing but Elixir and OTP (JSON through OTP's :json or the small
 # encoder below), so `elixir -r` can also load it in a project without client_utils.
@@ -30,11 +37,14 @@ defmodule ClientUtils.Evidence.Formatter do
   def handle_cast({:test_finished, test}, tests), do: {:noreply, [test | tests]}
 
   def handle_cast({:suite_finished, _times}, tests) do
-    case {:init.get_status(), System.get_env("EVIDENCE_EXUNIT_SARIF")} do
+    results = tests |> Enum.reverse() |> Enum.flat_map(&result/1)
+
+    case {:init.get_status(), env("EVIDENCE_EXUNIT_SARIF"), env("EVIDENCE_CONTEXT")} do
       # Told to stop, the suite can still say it finished, short: no results is what says it did not.
-      {{:stopping, _}, _} -> :ok
-      {_, blank} when blank in [nil, ""] -> :ok
-      {_, path} -> write!(path, tests |> Enum.reverse() |> Enum.flat_map(&result/1))
+      {{:stopping, _}, _, _} -> :ok
+      {_, nil, nil} -> :ok
+      {_, nil, context} -> whole(context, results)
+      {_, path, _} -> write!(path, results)
     end
 
     {:noreply, tests}
@@ -42,16 +52,72 @@ defmodule ClientUtils.Evidence.Formatter do
 
   def handle_cast(_event, tests), do: {:noreply, tests}
 
-  defp write!(path, results) do
+  defp env(name) do
+    case System.get_env(name) do
+      "" -> nil
+      value -> value
+    end
+  end
+
+  defp whole(context, results) do
+    {wall, _} = :erlang.statistics(:wall_clock)
+    {cpu, _} = :erlang.statistics(:runtime)
+    now = DateTime.utc_now()
+    failed = Enum.any?(results, &(&1["kind"] == "fail"))
+    guid = uuid()
+
+    write!(Path.join(".code_my_spec/evidence", guid <> ".sarif"), results, %{
+      "automationDetails" => %{"id" => context, "guid" => guid, "correlationGuid" => guid},
+      "versionControlProvenance" => [
+        %{
+          "revisionId" => git(["rev-parse", "HEAD"]),
+          "branch" => git(["branch", "--show-current"]),
+          "properties" => %{"tree" => tree()}
+        }
+      ],
+      "invocations" => [
+        %{
+          "commandLine" => Enum.join(["mix" | System.argv()], " "),
+          "arguments" => System.argv(),
+          "startTimeUtc" => now |> DateTime.add(-wall, :millisecond) |> DateTime.to_iso8601(),
+          "endTimeUtc" => DateTime.to_iso8601(now),
+          "exitCode" => if(failed, do: 2, else: 0),
+          "executionSuccessful" => not failed,
+          "properties" => %{"cpuSeconds" => cpu / 1000}
+        }
+      ]
+    })
+  end
+
+  # What was tested is a tree of git's only when nothing is uncommitted; all zeros says it is none.
+  defp tree do
+    if git(["status", "--porcelain"]) == "",
+      do: git(["rev-parse", "HEAD^{tree}"]),
+      else: String.duplicate("0", 40)
+  end
+
+  defp git(args) do
+    {out, _} = System.cmd("git", args, stderr_to_stdout: true)
+    String.trim(out)
+  end
+
+  defp uuid do
+    <<a::32, b::16, _::4, c::12, _::2, d::14, e::48>> = :crypto.strong_rand_bytes(16)
+    hex = Base.encode16(<<a::32, b::16, 4::4, c::12, 2::2, d::14, e::48>>, case: :lower)
+    <<a::binary-8, b::binary-4, c::binary-4, d::binary-4, e::binary-12>> = hex
+    Enum.join([a, b, c, d, e], "-")
+  end
+
+  defp write!(path, results, more \\ %{}) do
+    run = %{
+      "tool" => %{"driver" => %{"name" => "exunit", "version" => System.version()}},
+      "results" => results
+    }
+
     sarif = %{
       "$schema" => "https://json.schemastore.org/sarif-2.1.0.json",
       "version" => "2.1.0",
-      "runs" => [
-        %{
-          "tool" => %{"driver" => %{"name" => "exunit", "version" => System.version()}},
-          "results" => results
-        }
-      ]
+      "runs" => [Map.merge(run, more)]
     }
 
     File.mkdir_p!(Path.dirname(path))
@@ -111,6 +177,8 @@ defmodule ClientUtils.Evidence.Formatter do
   end
 
   defp enc(n) when is_integer(n), do: Integer.to_string(n)
+  defp enc(n) when is_float(n), do: Float.to_string(n)
+  defp enc(n) when is_boolean(n), do: Atom.to_string(n)
   defp enc(s) when is_binary(s), do: [?", esc(s), ?"]
   defp enc(l) when is_list(l), do: [?[, Enum.map_intersperse(l, ?,, &enc/1), ?]]
 
