@@ -217,6 +217,7 @@ defmodule Evidence do
     guid = uuid()
     tests = Path.join(System.tmp_dir!(), "evidence-tests-#{guid}.sarif")
     started = now()
+    before = cpu()
 
     {out, status} =
       exec(command, args,
@@ -226,6 +227,7 @@ defmodule Evidence do
       )
 
     ended = now()
+    cpu = used(before, cpu())
     {out, status} = cut_short(args, tests, out, status)
     results = test_results(tests, out, status) || results(out, status)
     File.rm(tests)
@@ -238,7 +240,7 @@ defmodule Evidence do
         "results" => results
       }
       |> with_attachments(attachments)
-      |> stamp_run(guid, command, args, status, started, ended)
+      |> stamp_run(guid, command, args, status, {started, ended, cpu})
 
     write!(dir, guid, [run])
     System.halt(status)
@@ -265,8 +267,10 @@ defmodule Evidence do
     dir = Path.join(File.cwd!(), @evidence)
     guid = uuid()
     started = now()
+    before = cpu()
     {out, status} = exec(command, args, echo: false, env: utf8_locale())
     ended = now()
+    cpu = used(before, cpu())
 
     # A tool that wrote the file itself instead of printing it keeps its file.
     out =
@@ -298,7 +302,7 @@ defmodule Evidence do
            }, []}
       end
 
-    write!(dir, guid, [stamp_run(run, guid, command, args, status, started, ended) | others])
+    write!(dir, guid, [stamp_run(run, guid, command, args, status, {started, ended, cpu}) | others])
     System.halt(status)
   end
 
@@ -419,7 +423,25 @@ defmodule Evidence do
     end
   end
 
-  defp stamp_run(run, guid, command, args, status, started, ended) do
+  # Seconds of CPU the job's control group has used, all its processes and a Postgres beside them counted: what a CI job
+  # on Linux can ask, in a container or as a service. Checks run one after the other, so what one adds is its own.
+  # nil elsewhere: on a Mac the line says it.
+  defp cpu do
+    with {:ok, "0::" <> group} <- File.read("/proc/self/cgroup"),
+         {:ok, stat} <- File.read("/sys/fs/cgroup#{String.trim(group)}/cpu.stat"),
+         [_, micros] <- Regex.run(~r/^usage_usec (\d+)/m, stat) do
+      String.to_integer(micros) / 1_000_000
+    else
+      _ -> nil
+    end
+  end
+
+  defp used(before, now) when is_number(before) and is_number(now),
+    do: %{"cpuSeconds" => Float.round(now - before, 3)}
+
+  defp used(_before, _now), do: %{}
+
+  defp stamp_run(run, guid, command, args, status, {started, ended, cpu}) do
     Map.merge(run, %{
       "invocations" => [
         %{
@@ -429,7 +451,8 @@ defmodule Evidence do
           "endTimeUtc" => ended,
           "exitCode" => status,
           "executionSuccessful" => status == 0,
-          "workingDirectory" => %{"uri" => file_uri(File.cwd!())}
+          "workingDirectory" => %{"uri" => file_uri(File.cwd!())},
+          "properties" => cpu
         }
       ],
       "versionControlProvenance" => [provenance()],
