@@ -36,6 +36,19 @@ defmodule ClientUtils.Evidence.Formatter do
   @impl true
   def handle_cast({:test_finished, test}, tests), do: {:noreply, [test | tests]}
 
+  # A module that fails after its tests passed (an on_exit of setup_all) fails each of them: ExUnit counts them so.
+  def handle_cast({:module_finished, %{state: {:failed, _}} = module}, tests) do
+    {:noreply,
+     for(
+       test <- tests,
+       do:
+         if(test.module == module.name and test.state == nil,
+           do: %{test | state: {:invalid, module}},
+           else: test
+         )
+     )}
+  end
+
   def handle_cast({:suite_finished, _times}, tests) do
     results = tests |> Enum.reverse() |> Enum.flat_map(&result/1)
 

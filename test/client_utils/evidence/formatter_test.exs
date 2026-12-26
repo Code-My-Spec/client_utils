@@ -88,6 +88,27 @@ defmodule ClientUtils.Evidence.FormatterTest do
     assert tree == git!(ctx.repo, ["rev-parse", "HEAD^{tree}"])
   end
 
+  test "a module that fails after its tests passed names each of them as failing", ctx do
+    File.write!(Path.join(ctx.repo, "test/math_test.exs"), """
+    defmodule MathTest do
+      use ExUnit.Case
+
+      setup_all do
+        on_exit(fn -> raise "left a setting changed" end)
+      end
+
+      test "adds", do: assert(1 + 1 == 2)
+    end
+    """)
+
+    {2, [run]} = mix_test(ctx.repo, [], "agent/fix/pay")
+
+    assert [%{"ruleId" => "MathTest test adds", "kind" => "fail", "message" => %{"text" => text}}] =
+             run["results"]
+
+    assert text =~ "left a setting changed"
+  end
+
   test "its CPU is the system's count of the run, what the kernel did for it too", ctx do
     File.write!(Path.join(ctx.repo, "test/math_test.exs"), """
     defmodule MathTest do
